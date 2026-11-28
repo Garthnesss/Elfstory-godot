@@ -453,3 +453,10 @@ and glTF inspection rather than assumed:
 - **Relic Appraiser Orin (`orin`, Highspire `(21, 11)`) SHIPPED:** `fig_npc_orin_ds_s22.png` → `fig_npc_orin.glb` (2.1 MB, 44,999 tris, UV-preserving `--cut-z 0.111`, `FIGURE_HEIGHT` 1.26; watertight `7672/855/3`).
 - **Page Tomas (`tomas`, Highspire `(10, 8)`) SHIPPED:** `fig_npc_tomas_ds_s22.png` → `fig_npc_tomas.glb` (2.0 MB, 44,999 tris, UV-preserving, `FIGURE_HEIGHT` 1.18; watertight `9525/421/1`).
 - **Gate pack:** `docs/asset-gate/npcs-highspire-batch2-2026-11-24/README.md`. **Highspire NPC coverage is now 5/5 (zero capsules left).** Verified: `cargo test` 111/111, `godot_verify.sh godot` (`ALL GREEN`).
+
+## Town NPCs Thornwick Fen — Sylva, Bram, Fenwick SHIPPED (Thornwick 3/3, Nov 28, 2026)
+- **Elder Sylva (`sylva`, Thornwick `(16, 2)`) SHIPPED:** `fig_npc_sylva_v2_ds_s22.png` → `fig_npc_sylva.glb` (2.0 MB, 41,999 tris, `--cut-base` 0.069 + Cycles 2048px `--rebake`, `FIGURE_HEIGHT` 1.30; watertight `6011/291/2`).
+- **Tinker Bram (`bram`, Thornwick `(9, 2)`) SHIPPED:** `fig_npc_bram_v2_ds_s11.png` → `fig_npc_bram.glb` (2.4 MB, 42,000 tris, `--cut-z 0.068` + Cycles 2048px `--rebake`, `FIGURE_HEIGHT` 1.28; watertight `11280/414/2`). Round-2 review `SHIP-WITH-EXCEPTION`.
+- **Fenwick the Fisher (`fenwick`, Thornwick `(18, 9)`) SHIPPED:** `fig_npc_fenwick_v2_ds_s22.png` → `fig_npc_fenwick.glb` (2.3 MB, 41,999 tris, `--cut-base` 0.096 + Cycles 2048px `--rebake`, `FIGURE_HEIGHT` 1.24; watertight `4287/913/2`).
+- Wired in `NPC_FIGURES` on green-rimmed plinths. **Thornwick NPC coverage is now 3/3. Town figures are 14/18.** Rowan, Halda, Darek, and Sella still use capsules.
+- **Gate pack:** `docs/asset-gate/npcs-thornwick-2026-11-24/README.md`. Open-shell and size exceptions, same class as the other TRELLIS miniatures. Gate check on the pre-optimize tree: `cargo test` 111/111, `godot_verify.sh godot` (`ALL GREEN`). On current main, `cargo test` is 138/138.
