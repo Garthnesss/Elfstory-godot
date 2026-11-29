@@ -217,6 +217,7 @@ func _ready() -> void:
 	refresh()
 	if saving_enabled or force_title:
 		show_title()
+	_warm_enemy_figures()
 	_maybe_smoke_capture()
 
 
@@ -1325,12 +1326,110 @@ const RIM_NPC := Color(0.40, 0.85, 0.45)
 var _figure_cache := {} # stem -> PackedScene (or null when missing)
 
 
+## Godot compiles a miniature's shader the first frame it is actually drawn
+## (measured: ~330 ms on the dungeon step that revealed an enemy, and ~460 ms
+## entering Cinderwatch while its figures loaded). Enemy and NPC meshes load
+## on a background thread while the title is up, then each one is drawn for a
+## single frame in a private viewport that matches the table's sun and shadows.
+## The main camera never sees it. Town figures already on screen are cache hits.
+func _warm_enemy_figures() -> void:
+	var seen := {}
+	var stems: Array[String] = []
+	var paths: Array[String] = []
+	for table: Variant in [ENEMY_FIGURES, NPC_FIGURES]:
+		for stem: Variant in (table as Dictionary).values():
+			var s := str(stem)
+			if s == "" or seen.has(s):
+				continue
+			seen[s] = true
+			stems.append(s)
+			var path := FIGURE_DIR + s + ".glb"
+			if _figure_cache.has(s) or not ResourceLoader.exists(path):
+				paths.append("")
+			elif ResourceLoader.load_threaded_request(path) == OK:
+				paths.append(path)
+			else:
+				paths.append("")
+	var vp := SubViewport.new()
+	vp.name = "FigureWarmup"
+	vp.own_world_3d = true
+	vp.size = Vector2i(64, 64)
+	vp.transparent_bg = true
+	vp.handle_input_locally = false
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var env_node := WorldEnvironment.new()
+	var src := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if src != null and src.environment != null:
+		var env := src.environment.duplicate(true) as Environment
+		# Fog stays, so the miniature shader matches the table. SSAO, SSIL and
+		# glow are full-screen passes; a second copy of them hitch the title.
+		env.ssao_enabled = false
+		env.ssil_enabled = false
+		env.glow_enabled = false
+		env.adjustment_enabled = false
+		env_node.environment = env
+	var light := DirectionalLight3D.new()
+	light.shadow_enabled = true
+	light.shadow_blur = sun.shadow_blur
+	light.directional_shadow_mode = sun.directional_shadow_mode
+	light.directional_shadow_max_distance = 16.0
+	light.rotation_degrees = sun.rotation_degrees
+	light.light_color = sun.light_color
+	light.light_energy = sun.light_energy
+	var cam := Camera3D.new()
+	cam.current = true
+	cam.fov = 50.0
+	cam.position = Vector3(0.0, 1.1, 2.6)
+	var holder := Node3D.new()
+	holder.name = "Holder"
+	vp.add_child(env_node)
+	vp.add_child(light)
+	vp.add_child(cam)
+	vp.add_child(holder)
+	add_child(vp)
+	# Combat sparks compile here too, so the first swing does not pay for them.
+	for scene: Variant in [VFX_HIT, VFX_SLASH, VFX_SPARKLE]:
+		holder.add_child((scene as PackedScene).instantiate())
+	await get_tree().process_frame
+	for child: Variant in holder.get_children():
+		(child as Node).queue_free()
+	for i: int in stems.size():
+		var stem := stems[i]
+		var path := paths[i]
+		var scene := _figure_cache.get(stem) as PackedScene
+		if scene == null and path != "":
+			var spins := 0
+			while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS and spins < 180:
+				await get_tree().process_frame
+				spins += 1
+			if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_LOADED:
+				continue
+			scene = ResourceLoader.load_threaded_get(path) as PackedScene
+			_figure_cache[stem] = scene
+		if scene == null:
+			continue
+		var n := scene.instantiate() as Node3D
+		if n == null:
+			continue
+		holder.add_child(n)
+		await get_tree().process_frame
+		n.queue_free()
+	if is_instance_valid(vp):
+		vp.queue_free()
+
+
 func figure_scene(stem: String) -> PackedScene:
 	if stem == "":
 		return null
 	if not _figure_cache.has(stem):
 		var path := FIGURE_DIR + stem + ".glb"
-		_figure_cache[stem] = load(path) if ResourceLoader.exists(path) else null
+		if not ResourceLoader.exists(path):
+			_figure_cache[stem] = null
+		elif ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
+			_figure_cache[stem] = ResourceLoader.load_threaded_get(path)
+		else:
+			# load() joins the title warmup when that request is still running.
+			_figure_cache[stem] = load(path)
 	return _figure_cache[stem] as PackedScene
 
 
@@ -2141,14 +2240,14 @@ func build_ui() -> void:
 	log_panel.anchor_top = 1.0
 	log_panel.anchor_bottom = 1.0
 	log_panel.offset_left = 10
-	log_panel.offset_top = -148
+	log_panel.offset_top = -184
 	log_panel.offset_right = 550
 	log_panel.offset_bottom = -10
 	layer.add_child(log_panel)
 	log_label = RichTextLabel.new()
 	log_label.bbcode_enabled = false
 	log_label.scroll_following = true
-	log_label.custom_minimum_size = Vector2(520, 118)
+	log_label.custom_minimum_size = Vector2(520, 150)
 	log_label.add_theme_font_size_override("normal_font_size", 14)
 	log_label.add_theme_color_override("default_color", Color(UI_INK, 0.92))
 	log_panel.add_child(log_label)
@@ -2515,6 +2614,15 @@ func update_log() -> void:
 	for l: Variant in (state.get("log", []) as Array):
 		lines.append(str(l))
 	log_label.text = "\n".join(lines)
+	# The panel tracks the text. One welcome line stays short; a full
+	# eight-line fight still fits, wrapped lines included.
+	var content := log_label.get_content_height()
+	if content < 8:
+		content = 22 * maxi(lines.size(), 1)
+	var h := clampi(content + 28, 64, 196)
+	var panel := log_label.get_parent() as Control
+	if panel != null:
+		panel.offset_top = -10 - h
 
 
 func rebuild_quest_tracker() -> void:
@@ -2589,14 +2697,15 @@ func render_dialogue() -> void:
 		dialogue_panel.hide()
 		return
 	var node: Dictionary = parsed
-	var speaker := str(node.get("speakerName", ""))
-	var head := str(node.get("name", ""))
+	# A missing speaker is JSON null. str(null) is the literal "<null>".
+	var speaker := _as_text(node.get("speakerName"))
+	var head := _as_text(node.get("name"), "Someone")
 	if speaker != "":
 		head = speaker
-	var title := str(node.get("title", ""))
+	var title := _as_text(node.get("title"))
 	if title != "":
 		head += " — " + title
-	dialogue_label.text = "%s\n%s" % [head, str(node.get("text", ""))]
+	dialogue_label.text = "%s\n%s" % [head, _as_text(node.get("text"))]
 	clear_children(dialogue_choices)
 	for c_var: Variant in (node.get("choices", []) as Array):
 		var choice: Dictionary = c_var as Dictionary
@@ -2641,7 +2750,7 @@ func render_prompt() -> void:
 		return
 	var p: Dictionary = parsed
 	prompt_open = true
-	dialogue_label.text = "%s — %s\n%s" % [str(p.get("title", "")), str(p.get("subtitle", "")), str(p.get("body", ""))]
+	dialogue_label.text = "%s — %s\n%s" % [_as_text(p.get("title")), _as_text(p.get("subtitle")), _as_text(p.get("body"))]
 	clear_children(dialogue_choices)
 	for o_var: Variant in (p.get("options", []) as Array):
 		var opt: Dictionary = o_var as Dictionary
@@ -2745,6 +2854,12 @@ func _on_buy_item(index: int) -> void:
 # Small helpers
 # ---------------------------------------------------------------------------
 
+static func _as_text(v: Variant, fallback: String = "") -> String:
+	if v is String:
+		return v
+	return fallback
+
+
 static func _as_int(v: Variant, fallback: int = 0) -> int:
 	if v is int:
 		return v
@@ -2795,6 +2910,7 @@ func play_fx() -> void:
 	var parsed: Variant = JSON.parse_string(session.take_fx_json())
 	if not (parsed is Array):
 		return
+	juice.begin_beat()
 	# Blows in one turn play one after another (player swing, companion,
 	# each enemy's reply) so a multi-action turn reads; a key press flushes
 	# the rest at once (flush_cues).
@@ -2843,13 +2959,12 @@ func _settle_leftovers() -> void:
 	for tk_var: Variant in pending_numbers.keys():
 		var tk: String = str(tk_var)
 		var parts: PackedStringArray = tk.split(",")
-		var at := Vector3(float(parts[0]), 0.0, float(parts[1]))
-		juice.number(fx_root, at, str(pending_numbers[tk_var]), Color(0.85, 0.75, 1.0))
+		_float_damage("", _as_int(parts[0]), _as_int(parts[1]), _as_int(pending_numbers[tk_var]))
 	pending_numbers.clear()
 
 
 ## Lunge / flash / number / hit-stop / shake for one cue, then its VFX + SFX.
-func _cue_juice(kind: String, x: int, y: int, dx: int, dy: int) -> void:
+func _cue_juice(kind: String, x: int, y: int, dx: int, dy: int, amount: int) -> void:
 	var tk := "%d,%d" % [x, y]
 	var target := actor_at(x, y)
 	var dir := Vector3(float(dx), 0.0, float(dy))
@@ -2876,11 +2991,23 @@ func _cue_juice(kind: String, x: int, y: int, dx: int, dy: int) -> void:
 		"deathless", "spore_burst":
 			if target != null:
 				juice.flash(target, Color(0.7, 1.0, 0.5))
-	if pending_numbers.has(tk) and kind != "windup":
-		var dmg := _as_int(pending_numbers[tk])
-		pending_numbers.erase(tk)
-		var col := Color(1.0, 0.36, 0.3) if kind == "player_hit" else (Color(1.0, 0.85, 0.25) if kind == "crit" else Color(1.0, 0.98, 0.92))
-		juice.number(fx_root, Vector3(float(x), 0.0, float(y)), str(dmg) + ("!" if kind == "crit" else ""), col, kind == "crit")
+	# A cue's rolled amount is the number the log just printed. HP lost is only
+	# the fallback (thorns, a tick with no cue). Subtracting keeps a second
+	# blow on the same tile from being swallowed by the first.
+	if kind != "windup":
+		var rolled := amount
+		if rolled > 0:
+			if pending_numbers.has(tk):
+				var left := _as_int(pending_numbers[tk]) - rolled
+				if left > 0:
+					pending_numbers[tk] = left
+				else:
+					pending_numbers.erase(tk)
+			_float_damage(kind, x, y, rolled)
+		elif pending_numbers.has(tk):
+			var dmg := _as_int(pending_numbers[tk])
+			pending_numbers.erase(tk)
+			_float_damage(kind, x, y, dmg)
 	match kind:
 		"crit":
 			juice.hit_stop(0.06)
@@ -2897,13 +3024,26 @@ func _cue_juice(kind: String, x: int, y: int, dx: int, dy: int) -> void:
 			juice.add_trauma(0.6)
 
 
+func _float_damage(kind: String, x: int, y: int, dmg: int) -> void:
+	var col := Color(1.0, 0.94, 0.78)
+	if kind == "player_hit":
+		col = Color(1.0, 0.36, 0.3)
+	elif kind == "companion_hit":
+		col = Color(0.45, 0.92, 0.84)
+	elif kind == "crit":
+		col = Color(1.0, 0.85, 0.25)
+	elif kind == "":
+		col = Color(0.85, 0.75, 1.0)
+	juice.number(fx_root, Vector3(float(x), 0.0, float(y)), str(dmg) + ("!" if kind == "crit" else ""), col, kind == "crit")
+
+
 func _play_cue(cue: Dictionary) -> void:
 	var kind := str(cue.get("kind", ""))
 	var cx := _as_int(cue.get("x", 0))
 	var cy := _as_int(cue.get("y", 0))
 	var cdx := _as_int(cue.get("dx", 0))
 	var cdy := _as_int(cue.get("dy", 0))
-	_cue_juice(kind, cx, cy, cdx, cdy)
+	_cue_juice(kind, cx, cy, cdx, cdy, _as_int(cue.get("amount", 0)))
 	var at := Vector3(float(cx), 0.6, float(cy))
 	var dir := Vector3(float(cdx), 0.0, float(cdy))
 	match kind:
@@ -2915,11 +3055,13 @@ func _play_cue(cue: Dictionary) -> void:
 				var from := Vector3(at.x - dir.x, 0.0, at.z - dir.z)
 				var swing := VFXEffect.spawn(VFX_SLASH, fx_root, from, Basis.looking_at(dir.normalized(), Vector3.UP))
 				swing.scale = Vector3.ONE * SLASH_SCALE
-			spawn_vfx(VFX_HIT, at, 1.5 if kind == "crit" else 1.0)
+			# The spark is authored at about two tiles across. Keep a hit on the
+			# target so the miniature stays readable.
+			spawn_vfx(VFX_HIT, at, 0.72 if kind == "crit" else 0.48)
 		"kill":
-			spawn_vfx(VFX_HIT, at, 1.8)
+			spawn_vfx(VFX_HIT, at, 0.85)
 		"player_hit":
-			spawn_vfx(VFX_HIT, at, 0.7)
+			spawn_vfx(VFX_HIT, at, 0.42)
 		"unseal":
 			spawn_vfx(VFX_HIT, at + Vector3(0, 0.6, 0), 2.0)
 		"shield_bash":

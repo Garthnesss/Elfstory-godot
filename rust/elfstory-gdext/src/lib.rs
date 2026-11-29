@@ -328,8 +328,9 @@ impl ElfStorySession {
     }
 
     /// Presentation cues since the last call, as a JSON array of
-    /// {kind, x, y, dx, dy}: hit, crit, kill, player_hit, windup, pickup,
-    /// chest, brazier, waystone, unseal, level_up. Draining.
+    /// {kind, x, y, dx, dy, amount}: hit, crit, kill, player_hit, windup,
+    /// pickup, chest, brazier, waystone, unseal, level_up. `amount` is the
+    /// rolled damage, or 0. Draining.
     #[func]
     fn take_fx_json(&mut self) -> GString {
         match &mut self.inner {

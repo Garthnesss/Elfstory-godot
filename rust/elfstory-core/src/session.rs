@@ -51,6 +51,8 @@ pub enum SessionEvent {
 /// Presentation cue for the front-end (VFX / sound): what just happened,
 /// where. Not game state, never saved; drained by `take_fx` after each
 /// action. `dx`/`dy` is a direction where it matters (attack swing).
+/// `amount` is the rolled damage of a blow, 0 when the cue is not a hit.
+/// The view shows that number; HP lost is only the fallback.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct FxEvent {
     pub kind: &'static str,
@@ -58,6 +60,7 @@ pub struct FxEvent {
     pub y: i32,
     pub dx: i32,
     pub dy: i32,
+    pub amount: i32,
 }
 
 const FX_CAP: usize = 64;
@@ -272,14 +275,28 @@ impl GameSession {
     }
 
     pub(crate) fn fx(&mut self, kind: &'static str, x: i32, y: i32) {
-        self.fx_dir(kind, x, y, 0, 0);
+        self.fx_amt(kind, x, y, 0, 0, 0);
     }
 
     pub(crate) fn fx_dir(&mut self, kind: &'static str, x: i32, y: i32, dx: i32, dy: i32) {
+        self.fx_amt(kind, x, y, dx, dy, 0);
+    }
+
+    /// Like `fx_dir`, and the rolled damage rides along so two blows on one
+    /// tile stay two numbers.
+    pub(crate) fn fx_amt(
+        &mut self,
+        kind: &'static str,
+        x: i32,
+        y: i32,
+        dx: i32,
+        dy: i32,
+        amount: i32,
+    ) {
         if self.fx.len() >= FX_CAP {
             self.fx.remove(0);
         }
-        self.fx.push(FxEvent { kind, x, y, dx, dy });
+        self.fx.push(FxEvent { kind, x, y, dx, dy, amount });
     }
 
     /// Drain the presentation cues queued since the last call.
@@ -503,7 +520,7 @@ impl GameSession {
                 let burst_dmg = 6 + self.zone().depth * 2;
                 self.player.hp -= burst_dmg;
                 crate::combat::apply_status(&mut self.player.statuses, StatusKind::Poison, 3, 3);
-                self.fx("player_hit", self.player.x, self.player.y);
+                self.fx_amt("player_hit", self.player.x, self.player.y, 0, 0, burst_dmg);
                 self.say(&format!(
                     "The Spore Hulk BURSTS for {burst_dmg} dmg and Poison (3t)!"
                 ));
@@ -1466,16 +1483,21 @@ impl GameSession {
             .filter(|c| c.condition.as_ref().map(|k| self.condition_met(k)).unwrap_or(true))
             .map(|c| json!({ "id": c.id, "label": c.label }))
             .collect();
-        json!({
+        let mut body = json!({
             "npcId": def.id,
             "name": def.name,
             "title": def.title,
             "color": def.color,
             "nodeId": node.id,
-            "speakerName": node.speaker_name,
             "text": node.text,
             "choices": choices,
-        })
+        });
+        // Omit a missing speaker. Serializing None puts a JSON null in the
+        // header, and the view was printing that as "<null>".
+        if let Some(speaker) = &node.speaker_name {
+            body["speakerName"] = Value::String(speaker.clone());
+        }
+        body
     }
 
     pub fn close_dialogue(&mut self) {

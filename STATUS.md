@@ -36,6 +36,12 @@ An AI may write PLANNED or UNPLAYED. Only Garth writes PLAYED or VERIFIED.
 
 Frame time on this Mac is about 5 ms either way; the savings matter on smaller machines.
 
+**2026-11-28 — figure warmup.** The first time an enemy miniature was drawn, that turn stalled about 330 ms while Godot compiled its shader. Entering Cinderwatch stalled about 460 ms loading Halda, Darek and Sella. `Main.gd` loads those meshes on a background thread during the title and draws each once in a private viewport. Remeasured here: six reliquary swings, slowest turn 4 ms (61 HP to 53); Cinderwatch entry refresh 5 ms; dungeon idle frames about 8 ms. Oakhaven / dungeon / Vale refresh stayed about 0.9 / 1.5 / 1.4 ms.
+
+**2026-11-28 — combat numbers.** A blow floats the damage the log just printed, so a swing and the answer are two numbers. In the reliquary, 19 and 12 sat apart and matched the log. The combat log panel fits its eight lines.
+
+**2026-11-28 — talk and hits.** A missing speaker was printed as `<null>` at the top of every conversation. Vance now opens as "Warden Vance — Oakhaven Outpost Captain". A hit spark stays on the target, so the figures stay in view. A goblin exchange showed 20 and a red 5 apart, matching the log.
+
 
 **2026-11-20 — Milestone 0 (Bootstrap & Handoff) Complete:**
 - Created `Garthnesss/Elfstory-godot` at `/Users/gerth/Projects/elfstory-godot` as the standalone desktop successor to `/Users/gerth/Projects/elfstoryreborn`.

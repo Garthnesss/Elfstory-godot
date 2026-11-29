@@ -1187,7 +1187,7 @@ impl GameSession {
         if kind == TileKind::ShockRune {
             self.player.mana -= self.player.mana.min(4);
         }
-        self.fx("player_hit", x, y);
+        self.fx_amt("player_hit", x, y, 0, 0, dmg);
         self.say(&match status {
             Some((k, turns, _)) => format!("{line} for {dmg} dmg and {} ({turns}t)!", k.as_str()),
             None => format!("{line} for {dmg} dmg!"),
@@ -1549,6 +1549,7 @@ mod tests {
             .find(|f| f.kind == "hit" || f.kind == "crit")
             .expect("hit cue");
         assert_eq!((hit.x, hit.y, hit.dx, hit.dy), (e.x, e.y, 1, 0));
+        assert!(hit.amount > 0, "the blow's rolled damage rides on the cue");
     }
 
         #[test]

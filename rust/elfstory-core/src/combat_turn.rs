@@ -191,7 +191,7 @@ impl GameSession {
             self.restore_mana(2);
         }
         let (dx, dy) = (tx - self.player.x, ty - self.player.y);
-        self.fx_dir(if hit.is_crit { "crit" } else { "hit" }, tx, ty, dx, dy);
+        self.fx_amt(if hit.is_crit { "crit" } else { "hit" }, tx, ty, dx, dy, hit.damage);
         if hit.is_crit {
             self.say(&format!("Critical strike on {name} for {} dmg!", hit.damage));
         } else {
@@ -203,6 +203,8 @@ impl GameSession {
         {
             let combo = self.player_hit(idx, 0.65, false, false, 0.0);
             self.zone_mut().enemies[idx].hp -= combo.damage;
+            let (cx, cy) = (self.zone().enemies[idx].x, self.zone().enemies[idx].y);
+            self.fx_amt("hit", cx, cy, cx - self.player.x, cy - self.player.y, combo.damage);
             self.say(&format!("Flexible Combat lands a follow-up strike for {}!", combo.damage));
         }
         let kill_event = self.reap_dead();
@@ -441,6 +443,8 @@ impl GameSession {
                 let cd = self.player.cooldowns.entry(cast.as_str().to_string()).or_insert(1);
                 *cd = (*cd - 1).max(0);
             }
+            let (ex, ey) = (self.zone().enemies[idx].x, self.zone().enemies[idx].y);
+            self.fx_amt("hit", ex, ey, ex - self.player.x, ey - self.player.y, hit.damage);
             self.say(&format!("Arcane Echo blasts {name} for {}!", hit.damage));
         }
     }
@@ -457,14 +461,16 @@ impl GameSession {
                 e.hp -= combo.damage;
                 e.name.clone()
             };
+            let (cx, cy) = (self.zone().enemies[idx].x, self.zone().enemies[idx].y);
+            self.fx_amt("hit", cx, cy, cx - self.player.x, cy - self.player.y, combo.damage);
             self.say(&format!("Flexible Combat strikes {name} for +{}!", combo.damage));
         }
     }
 
-    fn damage_cue(&mut self, idx: usize, crit: bool, directed: bool) {
+    fn damage_cue(&mut self, idx: usize, crit: bool, directed: bool, amount: i32) {
         let (x, y) = (self.zone().enemies[idx].x, self.zone().enemies[idx].y);
         let (dx, dy) = if directed { (x - self.player.x, y - self.player.y) } else { (0, 0) };
-        self.fx_dir(if crit { "crit" } else { "hit" }, x, y, dx, dy);
+        self.fx_amt(if crit { "crit" } else { "hit" }, x, y, dx, dy, amount);
     }
 
     /// TS executeSkill. Invalid targets log the TS hint and leave the skill
@@ -568,13 +574,14 @@ impl GameSession {
                     let Some(i) = self.enemy_idx(eid) else { continue };
                     let dist = chebyshev(px, py, self.zone().enemies[i].x, self.zone().enemies[i].y);
                     let res = self.player_hit(i, mult, true, false, 0.0);
+                    let dealt = base + res.damage;
                     let e = &mut self.zone_mut().enemies[i];
-                    e.hp -= base + res.damage;
+                    e.hp -= dealt;
                     apply_status(&mut e.statuses, StatusKind::Chilled, if rank == 3 { 3 } else { 2 }, 1);
                     if rank >= 2 && dist == 1 {
                         apply_status(&mut e.statuses, StatusKind::Stunned, 1, 1);
                     }
-                    self.damage_cue(i, false, false);
+                    self.damage_cue(i, false, false, dealt);
                     self.apply_echo(i, id);
                 }
                 if ids.is_empty() {
@@ -606,7 +613,7 @@ impl GameSession {
                     if hit.lifesteal_heal > 0 {
                         self.heal_player(hit.lifesteal_heal);
                     }
-                    self.damage_cue(i, hit.is_crit, true);
+                    self.damage_cue(i, hit.is_crit, true, hit.damage);
                     self.apply_echo(i, id);
                     self.apply_flexible(i);
                     self.say(&format!("Shadowstep ambush hits {name} for {}!", hit.damage));
@@ -630,7 +637,7 @@ impl GameSession {
                     }
                     (e.id.clone(), e.name.clone())
                 };
-                self.damage_cue(i, hit.is_crit, true);
+                self.damage_cue(i, hit.is_crit, true, hit.damage);
                 self.apply_echo(i, id);
                 self.apply_flexible(i);
                 let adj: Vec<String> = self
@@ -644,7 +651,7 @@ impl GameSession {
                     let Some(j) = self.enemy_idx(&eid) else { continue };
                     let sp = self.player_hit(j, splash * carry, false, false, 0.0);
                     self.zone_mut().enemies[j].hp -= sp.damage;
-                    self.damage_cue(j, false, false);
+                    self.damage_cue(j, false, false, sp.damage);
                 }
                 self.say(&format!("Sundering Cleave strikes {name} for {}!", hit.damage));
             }
@@ -670,7 +677,7 @@ impl GameSession {
                     let (turns, pot) = if rank == 3 { (3, 6) } else { (2, 4) };
                     apply_status(&mut self.player.statuses, StatusKind::Shielded, turns, pot);
                 }
-                self.damage_cue(i, base.is_crit, true);
+                self.damage_cue(i, base.is_crit, true, total);
                 self.apply_echo(i, id);
                 self.apply_flexible(i);
                 self.say(&format!("Bastion Bash stuns {name} for {total} dmg!"));
@@ -699,7 +706,7 @@ impl GameSession {
                     }
                     e.name.clone()
                 };
-                self.damage_cue(i, hit.is_crit, false);
+                self.damage_cue(i, hit.is_crit, false, total);
                 self.apply_echo(i, id);
                 self.apply_flexible(i);
                 self.say(&format!("Viper Edge pierces {name} for {total} dmg."));
@@ -723,7 +730,7 @@ impl GameSession {
                     e.hp -= hit.damage;
                     e.name.clone()
                 };
-                self.damage_cue(i, hit.is_crit, false);
+                self.damage_cue(i, hit.is_crit, false, hit.damage);
                 self.apply_echo(i, id);
                 self.apply_flexible(i);
                 self.say(&format!("Marked {name} (+{pct}% dmg taken) for {}!", hit.damage));
@@ -752,7 +759,7 @@ impl GameSession {
                     apply_status(&mut e.statuses, StatusKind::Burn, if rank == 1 { 2 } else { 3 }, pot);
                     (e.id.clone(), e.x, e.y, e.name.clone())
                 };
-                self.damage_cue(i, hit.is_crit, false);
+                self.damage_cue(i, hit.is_crit, false, total);
                 self.apply_echo(i, id);
                 if rank == 3 {
                     let splash = (total as f64 * 0.6).round() as i32;
@@ -784,7 +791,7 @@ impl GameSession {
                             apply_status(&mut e.statuses, StatusKind::Burn, 2, 5);
                             e.name.clone()
                         };
-                        self.damage_cue(j, false, false);
+                        self.damage_cue(j, false, false, pierce);
                         self.say(&format!("Ember Lance pierces through to {behind} for {pierce}!"));
                     }
                 }
@@ -915,7 +922,7 @@ impl GameSession {
                 let mult = if is_crit { 1.6 } else { 1.0 };
                 let final_dmg = 2.max((base_dmg as f64 * mult - t_def as f64 * 0.45).round() as i32);
                 self.zone_mut().enemies[idx].hp -= final_dmg;
-                self.fx_dir("companion_hit", tx, ty, tx - comp.x, ty - comp.y);
+                self.fx_amt("companion_hit", tx, ty, tx - comp.x, ty - comp.y, final_dmg);
                 self.say(&format!("{} strikes {t_name} for {final_dmg} dmg!", comp.name));
                 if comp.kind == CompanionKind::StarlightOwl {
                     self.restore_mana(1);
@@ -1046,7 +1053,7 @@ impl GameSession {
                 incoming_dots.iter().map(|s| s.kind.as_str().to_uppercase()).collect();
             let labels = labels.join(" / ");
             self.player.hp -= dmg;
-            self.fx("player_hit", px, py);
+            self.fx_amt("player_hit", px, py, 0, 0, dmg);
             self.say(&format!("{labels} sears you for {dmg} dmg!"));
             if self.check_player_fatal(stats.max_hp) {
                 player_died = true;
@@ -1170,7 +1177,7 @@ impl GameSession {
                     } else {
                         let mitigated = 2.max(intent.damage - (stats.def as f64 * 0.7).round() as i32);
                         self.player.hp -= mitigated;
-                        self.fx_dir("player_hit", px, py, px - enemy.x, py - enemy.y);
+                        self.fx_amt("player_hit", px, py, px - enemy.x, py - enemy.y, mitigated);
                         self.say(&format!("{} lands {} for {mitigated} dmg!", enemy.name, intent.label));
                         if has_prodigy(&self.player, ProdigyId::SpineOfWorld) {
                             apply_status(&mut self.player.statuses, StatusKind::SpineGuard, 3, 1);
@@ -1220,7 +1227,7 @@ impl GameSession {
                     if ev_rank >= 3 {
                         let counter = self.player_hit(i, 0.85, false, false, 0.0);
                         self.zone_mut().enemies[i].hp -= counter.damage;
-                        self.fx_dir("hit", enemy.x, enemy.y, enemy.x - px, enemy.y - py);
+                        self.fx_amt("hit", enemy.x, enemy.y, enemy.x - px, enemy.y - py, counter.damage);
                         self.say(&format!("Phantom Reflex counters {} for {}!", enemy.name, counter.damage));
                         if self.zone().enemies[i].hp <= 0 {
                             let ev = self.on_enemy_killed(i);
@@ -1238,7 +1245,7 @@ impl GameSession {
                     let raw = if chilled { (enemy.atk as f64 * 0.65).round() as i32 } else { enemy.atk };
                     let dmg = 1.max(raw - (stats.def as f64 * 0.65).round() as i32);
                     self.player.hp -= dmg;
-                    self.fx_dir("player_hit", px, py, px - enemy.x, py - enemy.y);
+                    self.fx_amt("player_hit", px, py, px - enemy.x, py - enemy.y, dmg);
                     self.say(&format!("{} hits you for {dmg} dmg.", enemy.name));
                     if has_prodigy(&self.player, ProdigyId::SpineOfWorld) {
                         apply_status(&mut self.player.statuses, StatusKind::SpineGuard, 3, 1);
@@ -1287,7 +1294,7 @@ impl GameSession {
                     } else {
                         String::new()
                     };
-                    self.fx("player_hit", cx, cy);
+                    self.fx_amt("player_hit", cx, cy, 0, 0, comp_dmg);
                     self.say(&format!("{} strikes {cname} for {comp_dmg} dmg.", enemy.name));
                     if let Some(cname) = collapsed {
                         self.say(&format!(

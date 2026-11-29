@@ -17,6 +17,7 @@ var tweens: Array[Tween] = []
 var trauma := 0.0 # 0..1; camera offset scales with trauma^2
 var _shake_t := 0.0
 var _stops := 0
+var _fan_n := 0 # numbers already shown this turn
 
 
 ## Body pivot of an actor (make_actor() in Main.gd); juice never touches the
@@ -74,21 +75,35 @@ func die(n: Node3D) -> void:
 	t.tween_callback(n.queue_free)
 
 
-## Arcing damage number at a world position.
+## A new turn starts a fresh fan, so the first number of the beat stays centered.
+func begin_beat() -> void:
+	_fan_n = 0
+
+
+## Arcing damage number at a world position. Later numbers in the same turn
+## step sideways and up. Neighboring tiles read as one spot from the overhead
+## camera, so the fan is per turn, not per tile.
 func number(parent: Node3D, at: Vector3, text: String, color: Color, big := false) -> void:
+	var slot := _fan_n
+	_fan_n += 1
+	var xoff := 0.0
+	if slot > 0:
+		var dir := 1.0 if slot % 2 == 1 else -1.0
+		xoff = dir * 0.72 * float((slot + 1) >> 1)
 	var l := Label3D.new()
 	l.text = text
 	l.font_size = 96 if big else 72
 	l.pixel_size = 0.009
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
-	l.render_priority = 10
+	l.render_priority = 24
 	l.modulate = color
-	l.outline_size = 14
+	l.outline_size = 16
 	l.outline_modulate = Color(0.06, 0.04, 0.05)
-	l.position = at + Vector3(0.0, 1.35, 0.0)
+	# Sit above the hit spark. Later blows in the same turn step aside.
+	l.position = at + Vector3(xoff, 1.72 + float(slot) * 0.22, 0.0)
 	parent.add_child(l)
-	var drift := randf_range(-0.35, 0.35)
+	var drift := randf_range(-0.06, 0.06)
 	var t := _track(l.create_tween())
 	t.set_parallel(true)
 	t.tween_property(l, "position:x", l.position.x + drift, 0.7)

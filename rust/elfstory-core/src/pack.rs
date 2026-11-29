@@ -185,7 +185,7 @@ impl GameSession {
                     apply_status(&mut e.statuses, StatusKind::Bleed, 3, 3);
                     (e.name.clone(), e.x, e.y)
                 };
-                self.fx_dir("hit", ex, ey, ex - px, ey - py);
+                self.fx_amt("hit", ex, ey, ex - px, ey - py, 14);
                 self.say(&format!("Serrated Dart hits {name} for 14 dmg + Bleed."));
                 return Ok(self.reap_dead());
             }
