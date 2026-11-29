@@ -460,3 +460,12 @@ and glTF inspection rather than assumed:
 - **Fenwick the Fisher (`fenwick`, Thornwick `(18, 9)`) SHIPPED:** `fig_npc_fenwick_v2_ds_s22.png` → `fig_npc_fenwick.glb` (2.3 MB, 41,999 tris, `--cut-base` 0.096 + Cycles 2048px `--rebake`, `FIGURE_HEIGHT` 1.24; watertight `4287/913/2`).
 - Wired in `NPC_FIGURES` on green-rimmed plinths. **Thornwick NPC coverage is now 3/3. Town figures are 14/18.** Rowan, Halda, Darek, and Sella still use capsules.
 - **Gate pack:** `docs/asset-gate/npcs-thornwick-2026-11-24/README.md`. Open-shell and size exceptions, same class as the other TRELLIS miniatures. Gate check on the pre-optimize tree: `cargo test` 111/111, `godot_verify.sh godot` (`ALL GREEN`). On current main, `cargo test` is 138/138.
+
+## Last four roster figures — Rowan, Halda, Darek, Sella (Nov 28, 2026)
+- **Rowan the Wayfarer (`rowan`, Silverwood Vale `(15, 14)`)**: `fig_npc_rowan.glb` (2.2 MB, 41,999 tris, auto `--cut-base` at 0.077 of height, `FIGURE_HEIGHT` 1.32). Second concept; the first came out as a young woman. Watertight `6687/579/5`.
+- **Forgemistress Halda (`halda`, Cinderwatch `(5, 7)`)**: `fig_npc_halda.glb` (2.7 MB, 42,000 tris, auto `--cut-base` at 0.069, `FIGURE_HEIGHT` 1.20). Third concept: stocky dwarf, braided beard, warhammer held at her side. The hammer has no glowing runes. Watertight `12063/421/1`.
+- **Captain Darek (`darek`, Cinderwatch `(4, 5)`)**: `fig_npc_darek.glb` (3.1 MB, 42,000 tris, forced `--cut-z 0.095` because the cape hid the base from auto-detect, `FIGURE_HEIGHT` 1.34). Sword is drawn and thin. Watertight `30359/397/6`, worse than the others.
+- **Sella the Quartermaster (`sella`, Cinderwatch `(3, 2)`)**: `fig_npc_sella.glb` (2.3 MB, 41,999 tris, auto `--cut-base` at 0.047, `FIGURE_HEIGHT` 1.26). No portrait. Cream tunic, leather pouches. The rope and slate did not survive the concept pass. Watertight `6684/648/2`.
+- Wired in `NPC_FIGURES`. **Roster figures are 18/18.** Open-shell and size exceptions, same class as the other TRELLIS miniatures.
+- **Gate pack:** `docs/asset-gate/npcs-cinderwatch-2026-11-28/README.md`.
+
