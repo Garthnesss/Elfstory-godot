@@ -5,12 +5,14 @@ extends Control
 signal closed
 
 var session: ElfStorySession
+var _panel: PanelContainer
 var _body: VBoxContainer
 
 
 func setup(p_session: ElfStorySession, theme_in: Theme, panel: PanelContainer) -> void:
 	session = p_session
-	var col := UiKit.modal(self, theme_in, panel, "Journal", Vector2(720, 560), _close)
+	_panel = panel
+	var col := UiKit.modal(self, theme_in, panel, "Journal", Vector2(640, 160), _close)
 	var s := UiKit.scroll()
 	col.add_child(s)
 	_body = UiKit.column(6)
@@ -42,6 +44,10 @@ func open() -> void:
 				_body.add_child(UiKit.wrapped("Next: " + str(q["hint"]), 14, UiKit.GOLD))
 		for h: Variant in UiKit.as_list(q.get("history")):
 			_body.add_child(UiKit.wrapped("   " + str(h), 13, UiKit.MUTED))
+	# Autowrap labels report a huge minimum height before they have a width,
+	# so the empty journal is a short card and a full one scrolls.
+	var panel_h := 168.0 if rows.is_empty() else clampf(140.0 + float(rows.size()) * 78.0, 220.0, 480.0)
+	_panel.custom_minimum_size = Vector2(640.0, panel_h)
 	show()
 
 

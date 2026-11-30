@@ -116,9 +116,12 @@ var move_timer := 0.0
 @onready var sun: DirectionalLight3D = $DirectionalLight3D
 
 # UI (all built in code, see build_ui)
+var hud_panel: PanelContainer
 var hud_title: Label
 var hud_body: Label
+var log_panel: PanelContainer
 var log_label: RichTextLabel
+var hotbar_panel: PanelContainer
 var town_screen: TownScreen
 var quest_panel: PanelContainer
 var quest_box: VBoxContainer
@@ -305,6 +308,7 @@ func refresh() -> void:
 		session.acknowledge_ending()
 		ending_screen.open()
 		autosave()
+	_sync_chrome()
 
 
 ## Put the cached terrain back into a snapshot that left it out, or cache new terrain.
@@ -653,7 +657,10 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 					if not wall_set.has("%d,%d" % [ix + ox, iy + oy]):
 						enclosed = 0.0
 		var elev := OakhavenDiorama.tile_elevation(zone_id, ix, iy)
-		var gap := 1.0 if ((grass_zone and kind == "floor") or enclosed > 0.0) else 0.97
+		# Water beds meet edge to edge. A gap, or a painted rim, reads as a
+		# grid through the pond. They must not overlap or the tops z-fight.
+		var bed := 1.0 if kind == "water" else 0.0
+		var gap := 1.0 if ((grass_zone and kind == "floor") or enclosed > 0.0 or bed > 0.0) else 0.97
 		var basis := Basis.from_scale(Vector3(gap, h, gap))
 		var origin := Vector3(float(ix), elev + bottom + h * 0.5, float(iy))
 		mm.set_instance_transform(i, Transform3D(basis, origin))
@@ -661,7 +668,7 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 		if _as_bool(it.get("used", false)):
 			c = c.darkened(0.45) # looted chest / spent brazier / attuned waystone
 		mm.set_instance_color(i, c)
-		mm.set_instance_custom_data(i, Color(enclosed, 0.0, 0.0, 0.0))
+		mm.set_instance_custom_data(i, Color(enclosed, bed, 0.0, 0.0))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	var mat := ShaderMaterial.new()
@@ -759,39 +766,50 @@ func tile_color(kind: String, is_town: bool, zone_id: String = "", tx: int = 0, 
 			return Color(0.50, 0.50, 0.50)
 
 
-## Animated water plane over the pond's bounding box (town zones only).
-## Water tiles outside any model footprint still get the flat blue box
-## underneath, so gaps in the plane never show through.
+## One quad per water tile (town zones only). The old sheet was the pond's
+## bounding box, so it covered the grass at the corners and the tile grid
+## showed through it. The bed under this sheet is flat (see tile.gdshader).
 func build_water(tiles: Array, is_town: bool, covered: Dictionary) -> void:
 	if not is_town:
 		return
-	var min_x := 1 << 30
-	var min_y := 1 << 30
-	var max_x := -(1 << 30)
-	var max_y := -(1 << 30)
-	for y in tiles.size():
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 0
+	for y: int in tiles.size():
 		var row: Array = tiles[y]
-		for x in row.size():
-			if str(row[x]) == "water" and not covered.has("%d,%d" % [x, y]):
-				min_x = mini(min_x, x)
-				min_y = mini(min_y, y)
-				max_x = maxi(max_x, x)
-				max_y = maxi(max_y, y)
-	if max_x < min_x:
-		return # no open water in this zone
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(float(max_x - min_x + 1), float(max_y - min_y + 1))
+		for x: int in row.size():
+			if str(row[x]) != "water" or covered.has("%d,%d" % [x, y]):
+				continue
+			var x0 := float(x) - 0.5
+			var z0 := float(y) - 0.5
+			var x1 := float(x) + 0.5
+			var z1 := float(y) + 0.5
+			_water_tri(st, x0, z0, x1, z0, x1, z1)
+			_water_tri(st, x0, z0, x1, z1, x0, z1)
+			n += 1
+	if n == 0:
+		return
 	var node := MeshInstance3D.new()
-	node.mesh = plane
+	node.mesh = st.commit()
 	var sm := ShaderMaterial.new()
 	sm.shader = WATER_SHADER
 	node.material_override = sm
-	node.position = Vector3(
-		(float(min_x) + float(max_x)) * 0.5,
-		-0.06, # just above the sunken water-tile tops (-0.3), below ground (0)
-		(float(min_y) + float(max_y)) * 0.5
-	)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Bed tops sit at y = -0.3. This is above them and below the pier deck.
+	node.position = Vector3(0.0, -0.10, 0.0)
 	terrain_root.add_child(node)
+
+
+func _water_tri(st: SurfaceTool, x0: float, z0: float, x1: float, z1: float, x2: float, z2: float) -> void:
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z0))
+	st.add_vertex(Vector3(x0, 0.0, z0))
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z1))
+	st.add_vertex(Vector3(x1, 0.0, z1))
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x2, z2))
+	st.add_vertex(Vector3(x2, 0.0, z2))
 
 
 ## Instance each .glb placement (or procedural structure), scaled so its
@@ -1804,6 +1822,7 @@ func _process(delta: float) -> void:
 	update_camera(delta)
 	update_held_movement(delta)
 	_step_auto(delta)
+	_sync_chrome()
 
 
 func _animate_town_npcs(delta: float) -> void:
@@ -2212,16 +2231,18 @@ func build_ui() -> void:
 	add_child(layer)
 
 	# HUD, top-left.
-	var hud_panel := make_panel()
+	hud_panel = make_panel()
 	hud_panel.position = Vector2(10, 10)
 	layer.add_child(hud_panel)
 	var hud_box := VBoxContainer.new()
 	hud_panel.add_child(hud_box)
 	hud_title = make_label()
+	hud_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hud_title.custom_minimum_size.x = 340
 	hud_title.add_theme_font_size_override("font_size", 18)
 	hud_title.add_theme_color_override("font_color", UI_GOLD)
 	hud_box.add_child(hud_title)
-	hud_box.custom_minimum_size.x = 280
+	hud_box.custom_minimum_size.x = 340
 	hp_bar = _make_bar(Color(0.80, 0.22, 0.20))
 	hp_text = _bar_row(hud_box, hp_bar)
 	mp_bar = _make_bar(Color(0.28, 0.46, 0.88))
@@ -2236,7 +2257,7 @@ func build_ui() -> void:
 	hud_box.add_child(hud_body)
 
 	# Log, bottom-left: the last 8 lines from the snapshot.
-	var log_panel := make_panel()
+	log_panel = make_panel()
 	log_panel.anchor_top = 1.0
 	log_panel.anchor_bottom = 1.0
 	log_panel.offset_left = 10
@@ -2259,7 +2280,7 @@ func build_ui() -> void:
 	quest_panel.offset_left = -270
 	quest_panel.offset_right = -10
 	quest_panel.offset_top = 10
-	quest_panel.offset_bottom = 175
+	quest_panel.offset_bottom = 48
 	layer.add_child(quest_panel)
 	quest_box = VBoxContainer.new()
 	quest_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2292,14 +2313,14 @@ func build_ui() -> void:
 	dialogue_panel.hide()
 
 	# Skill hotbar, bottom-right: keys 1-5.
-	var hotbar_panel := make_panel()
+	hotbar_panel = make_panel()
 	hotbar_panel.anchor_left = 1.0
 	hotbar_panel.anchor_right = 1.0
 	hotbar_panel.anchor_top = 1.0
 	hotbar_panel.anchor_bottom = 1.0
-	hotbar_panel.offset_left = -590
+	hotbar_panel.offset_left = -640
 	hotbar_panel.offset_right = -10
-	hotbar_panel.offset_top = -78
+	hotbar_panel.offset_top = -88
 	hotbar_panel.offset_bottom = -10
 	layer.add_child(hotbar_panel)
 	hotbar_box = HBoxContainer.new()
@@ -2333,8 +2354,8 @@ func build_ui() -> void:
 	merchant_panel.anchor_bottom = 0.5
 	merchant_panel.offset_left = -300
 	merchant_panel.offset_right = 300
-	merchant_panel.offset_top = -260
-	merchant_panel.offset_bottom = 270
+	merchant_panel.offset_top = -200
+	merchant_panel.offset_bottom = 180
 	layer.add_child(merchant_panel)
 	var mer_box := VBoxContainer.new()
 	merchant_panel.add_child(mer_box)
@@ -2343,12 +2364,13 @@ func build_ui() -> void:
 	merchant_title.add_theme_color_override("font_color", UI_GOLD)
 	mer_box.add_child(merchant_title)
 	var mer_scroll := UiKit.scroll()
-	mer_scroll.custom_minimum_size = Vector2(560, 430)
+	mer_scroll.custom_minimum_size = Vector2(520, 260)
 	mer_box.add_child(mer_scroll)
 	merchant_rows = VBoxContainer.new()
 	merchant_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mer_scroll.add_child(merchant_rows)
 	var mer_close := make_button("Close")
+	mer_close.size_flags_horizontal = Control.SIZE_SHRINK_END
 	mer_close.pressed.connect(func() -> void: merchant_panel.hide())
 	mer_box.add_child(mer_close)
 	merchant_panel.hide()
@@ -2474,8 +2496,140 @@ func ui_theme() -> Theme:
 	t.set_color("font_color", "Button", UI_INK)
 	t.set_color("font_hover_color", "Button", Color(1.0, 0.95, 0.82))
 	t.set_color("font_disabled_color", "Button", Color(UI_INK, 0.4))
+	_style_sliders(t)
+	_style_scrollbars(t)
+	_style_checks(t)
 	_ui_theme = t
 	return t
+
+
+## Walnut track, brass fill, a brass disc for the grabber.
+func _style_sliders(t: Theme) -> void:
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.10, 0.07, 0.04, 1.0)
+	track.set_corner_radius_all(3)
+	track.content_margin_top = 5
+	track.content_margin_bottom = 5
+	t.set_stylebox(&"slider", &"HSlider", track)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = UI_BRASS
+	fill.set_corner_radius_all(3)
+	t.set_stylebox(&"grabber_area", &"HSlider", fill)
+	var hi := fill.duplicate() as StyleBoxFlat
+	hi.bg_color = UI_GOLD
+	t.set_stylebox(&"grabber_area_highlight", &"HSlider", hi)
+	t.set_icon(&"grabber", &"HSlider", _disc_icon(UI_BRASS, 16))
+	t.set_icon(&"grabber_highlight", &"HSlider", _disc_icon(UI_GOLD, 16))
+	t.set_icon(&"grabber_disabled", &"HSlider", _disc_icon(Color(UI_BRASS, 0.4), 16))
+	t.set_constant(&"center_grabber", &"HSlider", 1)
+
+
+func _style_scrollbars(t: Theme) -> void:
+	var blank := ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
+	for kind: StringName in [&"VScrollBar", &"HScrollBar"]:
+		var track := StyleBoxFlat.new()
+		track.bg_color = Color(0.08, 0.05, 0.03, 0.95)
+		track.set_corner_radius_all(4)
+		track.set_content_margin_all(2.0)
+		t.set_stylebox(&"scroll", kind, track)
+		var grab := StyleBoxFlat.new()
+		grab.bg_color = UI_BRASS
+		grab.set_corner_radius_all(4)
+		grab.content_margin_left = 4
+		grab.content_margin_right = 4
+		grab.content_margin_top = 4
+		grab.content_margin_bottom = 4
+		t.set_stylebox(&"grabber", kind, grab)
+		var hi := grab.duplicate() as StyleBoxFlat
+		hi.bg_color = UI_GOLD
+		t.set_stylebox(&"grabber_highlight", kind, hi)
+		t.set_stylebox(&"grabber_pressed", kind, hi)
+		for icon_name: StringName in [&"increment", &"decrement", &"increment_highlight", &"decrement_highlight", &"increment_pressed", &"decrement_pressed"]:
+			t.set_icon(icon_name, kind, blank)
+
+
+## CheckBox inherits Button's full-width bars unless those styles are cleared.
+func _style_checks(t: Theme) -> void:
+	for st: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var box := StyleBoxFlat.new()
+		box.draw_center = false
+		box.content_margin_top = 2
+		box.content_margin_bottom = 2
+		box.content_margin_left = 2
+		box.content_margin_right = 6
+		t.set_stylebox(StringName(st), &"CheckBox", box)
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = UI_BRASS
+	focus.set_border_width_all(1)
+	focus.set_corner_radius_all(3)
+	focus.set_content_margin_all(2.0)
+	t.set_stylebox(&"focus", &"CheckBox", focus)
+	t.set_icon(&"checked", &"CheckBox", _check_icon(true, 1.0))
+	t.set_icon(&"unchecked", &"CheckBox", _check_icon(false, 1.0))
+	t.set_icon(&"checked_disabled", &"CheckBox", _check_icon(true, 0.4))
+	t.set_icon(&"unchecked_disabled", &"CheckBox", _check_icon(false, 0.4))
+	t.set_color(&"font_color", &"CheckBox", UI_INK)
+	t.set_color(&"font_hover_color", &"CheckBox", Color(1.0, 0.95, 0.82))
+	t.set_color(&"font_pressed_color", &"CheckBox", UI_INK)
+	t.set_color(&"font_disabled_color", &"CheckBox", Color(UI_INK, 0.4))
+	t.set_constant(&"h_separation", &"CheckBox", 8)
+
+
+func _disc_icon(fill: Color, diameter: int) -> ImageTexture:
+	var img := Image.create(diameter, diameter, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var c := Vector2(float(diameter - 1) * 0.5, float(diameter - 1) * 0.5)
+	var radius := c.x - 0.5
+	for yy: int in diameter:
+		for xx: int in diameter:
+			var d := Vector2(float(xx), float(yy)).distance_to(c)
+			if d <= radius + 0.6:
+				var a := clampf(radius - d + 0.8, 0.0, 1.0) * fill.a
+				img.set_pixel(xx, yy, Color(fill.r, fill.g, fill.b, a))
+	return ImageTexture.create_from_image(img)
+
+
+func _check_icon(on: bool, alpha: float) -> ImageTexture:
+	var img := Image.create(18, 18, false, Image.FORMAT_RGBA8)
+	var ink := Color(0.10, 0.07, 0.04, alpha)
+	var edge := Color(UI_BRASS.r, UI_BRASS.g, UI_BRASS.b, alpha)
+	img.fill(ink)
+	for i: int in 18:
+		img.set_pixel(i, 0, edge)
+		img.set_pixel(i, 17, edge)
+		img.set_pixel(0, i, edge)
+		img.set_pixel(17, i, edge)
+	if on:
+		var mark := Color(UI_GOLD.r, UI_GOLD.g, UI_GOLD.b, alpha)
+		var pts: Array[Vector2i] = [
+			Vector2i(4, 9), Vector2i(5, 10), Vector2i(6, 11), Vector2i(7, 12),
+			Vector2i(8, 11), Vector2i(9, 10), Vector2i(10, 9), Vector2i(11, 8),
+			Vector2i(12, 7), Vector2i(13, 6),
+		]
+		for p: Vector2i in pts:
+			img.set_pixel(p.x, p.y, mark)
+			if p.y > 1:
+				img.set_pixel(p.x, p.y - 1, mark)
+	return ImageTexture.create_from_image(img)
+
+
+## World chrome stays off while a panel is open. Skills and the shop live on
+## the same layer as the HUD, so the layer itself stays up.
+func _sync_chrome() -> void:
+	var on := title_screen == null and not modal_open()
+	if hud_panel != null:
+		hud_panel.visible = on
+	if log_panel != null:
+		log_panel.visible = on
+	if hotbar_panel != null:
+		hotbar_panel.visible = on
+	if quest_panel == null:
+		return
+	if on and quest_box.get_child_count() > 0:
+		quest_panel.show()
+	else:
+		quest_panel.hide()
 
 
 func make_panel() -> PanelContainer:
@@ -2635,7 +2789,8 @@ func rebuild_quest_tracker() -> void:
 	if rows.is_empty():
 		quest_panel.hide()
 		return
-	quest_panel.show()
+	if not modal_open():
+		quest_panel.show()
 	var has_active := false
 	for r_var: Variant in rows:
 		var r: Dictionary = r_var as Dictionary
@@ -2665,7 +2820,10 @@ func rebuild_quest_tracker() -> void:
 			hint_l.custom_minimum_size = Vector2(236, 0)
 			hint_l.text = "  " + hint_txt
 			quest_box.add_child(hint_l)
-	quest_panel.reset_size()
+	var qh := quest_panel.get_combined_minimum_size().y
+	if qh < 40.0:
+		qh = 36.0 + float(quest_box.get_child_count()) * 20.0
+	quest_panel.offset_bottom = quest_panel.offset_top + qh
 
 
 func _apply_unlit_capture_mode() -> void:
@@ -3034,7 +3192,13 @@ func _float_damage(kind: String, x: int, y: int, dmg: int) -> void:
 		col = Color(1.0, 0.85, 0.25)
 	elif kind == "":
 		col = Color(0.85, 0.75, 1.0)
-	juice.number(fx_root, Vector3(float(x), 0.0, float(y)), str(dmg) + ("!" if kind == "crit" else ""), col, kind == "crit")
+	# Feet, not the tile plane: a figure in the sinkhole is not at y = 0,
+	# and the bar is a child of the figure.
+	var feet := 0.0
+	var who := actor_at(x, y)
+	if who != null:
+		feet = who.position.y
+	juice.number(fx_root, Vector3(float(x), feet, float(y)), str(dmg) + ("!" if kind == "crit" else ""), col, kind == "crit")
 
 
 func _play_cue(cue: Dictionary) -> void:
@@ -3179,18 +3343,21 @@ func update_hotbar() -> void:
 	for i: int in slots.size():
 		var slot: Variant = slots[i]
 		var b := make_button("")
-		b.custom_minimum_size = Vector2(102, 52)
-		b.add_theme_font_size_override("font_size", 12)
+		b.custom_minimum_size = Vector2(112, 60)
+		b.add_theme_font_size_override("font_size", 11)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.clip_text = true
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if slot == null:
-			b.text = "%d\n—" % (i + 1)
+			b.text = str(i + 1)
 			b.disabled = true
 		else:
 			var sk: Dictionary = slot as Dictionary
 			var cd := _as_int(sk.get("cooldown", 0))
-			var tail := "%d MP" % _as_int(sk.get("manaCost", 0))
+			var tail := "%d · %d MP" % [i + 1, _as_int(sk.get("manaCost", 0))]
 			if cd > 0:
-				tail = "cd %dt" % cd
-			b.text = "%d %s %s\n%s" % [i + 1, str(sk.get("glyph", "")), str(sk.get("name", "")), tail]
+				tail = "%d · cd %dt" % [i + 1, cd]
+			b.text = "%s\n%s" % [str(sk.get("name", "")), tail]
 			b.tooltip_text = "%s · rank %d · range %d" % [str(sk.get("name", "")), _as_int(sk.get("rank", 0)), _as_int(sk.get("range", 0))]
 			if not _as_bool(sk.get("ready", false)):
 				b.modulate = Color(0.6, 0.6, 0.65)

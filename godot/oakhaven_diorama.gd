@@ -500,13 +500,14 @@ static func _build_pond_shore_and_platypus(parent: Node3D, platypus_scene: Packe
 	_box(parent, Vector3(0.95, 0.09, 0.78), Vector3(21.75, 0.03, 9.65), wood)
 	_cyl(parent, 0.07, 0.08, 0.65, 8, Vector3(22.15, -0.22, 9.32), wood)
 	_cyl(parent, 0.07, 0.08, 0.65, 8, Vector3(22.15, -0.22, 9.98), wood)
-	# Natural shoreline boulders & reed tufts
+	# Shore boulders sit on land. A rock whose box crosses a water tile
+	# gets sliced by the pond sheet.
 	var rocks: Array[Vector4] = [
-		Vector4(22.15, 8.15, 0.65, 0.28),
-		Vector4(25.3, 8.4, 0.54, 0.30),
-		Vector4(25.5, 11.4, 0.50, 0.28),
-		Vector4(22.5, 12.15, 0.58, 0.26),
-		Vector4(24.9, 12.2, 0.62, 0.28),
+		Vector4(21.95, 8.05, 0.65, 0.28),
+		Vector4(26.15, 7.75, 0.54, 0.30),
+		Vector4(26.25, 11.35, 0.50, 0.28),
+		Vector4(21.95, 12.45, 0.58, 0.26),
+		Vector4(25.45, 12.55, 0.62, 0.28),
 	]
 	for r: Vector4 in rocks:
 		_box(parent, Vector3(r.z, r.w, r.z * 0.85), Vector3(r.x, 0.05, r.y), rock, Vector3(0.0, r.x * 0.5, 0.0))
@@ -514,5 +515,5 @@ static func _build_pond_shore_and_platypus(parent: Node3D, platypus_scene: Packe
 		for k: int in 3:
 			_cyl(parent, 0.015, 0.03, 0.46 + float(k) * 0.08, 5, Vector3(r_pos.x + float(k) * 0.08, 0.16, r_pos.y), reed, Vector3(0.08 * float(k - 1), 0.0, 0.06))
 
-	# Basking Oakhaven Platypus on the SE mossy bank
-	_mount_glb_at(parent, platypus_scene, Vector3(24.15, 0.02, 12.2), 1.15, -PI * 0.35)
+	# Basking Oakhaven Platypus on the SE bank, on land beside the pond.
+	_mount_glb_at(parent, platypus_scene, Vector3(26.05, 0.02, 12.75), 1.15, -PI * 0.35)

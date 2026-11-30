@@ -100,8 +100,9 @@ func number(parent: Node3D, at: Vector3, text: String, color: Color, big := fals
 	l.modulate = color
 	l.outline_size = 16
 	l.outline_modulate = Color(0.06, 0.04, 0.05)
-	# Sit above the hit spark. Later blows in the same turn step aside.
-	l.position = at + Vector3(xoff, 1.72 + float(slot) * 0.22, 0.0)
+	# `at` is the actor's feet. The health bar is at local y 1.75, so this
+	# clears it. Later blows in the same turn step aside.
+	l.position = at + Vector3(xoff, 2.15 + float(slot) * 0.22, 0.0)
 	parent.add_child(l)
 	var drift := randf_range(-0.06, 0.06)
 	var t := _track(l.create_tween())

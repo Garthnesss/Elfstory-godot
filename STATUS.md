@@ -12,10 +12,12 @@ An AI may write PLANNED or UNPLAYED. Only Garth writes PLAYED or VERIFIED.
 | Optional town rebuilding on the Pitch C layout (stand at a staked lot, F; T shows progress) | UNPLAYED | `town_layout.rs` and `session.rs` tests, `ui_check.gd`, captures of all three lots |
 
 ### Play queue for Garth
-1. **New game, 20 minutes, no guide.** Did you equip something without being told how? (I opens the pack.)
-2. **Fog:** does not seeing the whole floor make it better or just slower? X auto-explores.
-3. **One quest to the end.** Seven of ten could not be finished before this branch.
-4. **Raise Torin's forge.** Bring the pieces home, stand at a staked lot, press F. Then move it. Does where it stands matter to you?
+Launch with `gdp play godot`. One sitting, one question.
+
+1. **New game, 20 minutes, no guide.** Start from the title. Did you equip something without being told how? (I opens the pack.)
+2. **Fog.** Go down the stair into the reliquary. Does not seeing the whole floor make it better, or just slower? X auto-explores.
+3. **One quest through the ending.** Warden Vance is at the south overlook. F talks. J is the journal. Can you finish one quest all the way to the ending?
+4. **Raise Torin's forge.** The three pieces and Heartcoal are on the reliquary's first floor. Bring them home, stand on a staked lot, press F, then move it. Does where it stands matter to you?
 
 ### Decided
 - **2026-11-25, Garth:** town rebuilding stays, as an option; only the starting layout was meant to change. So Pitch C is the starting Oakhaven, the three lots and the growth buildings moved to fit it, and no quest or the ending needs a rebuild. Because the forge can be rebuilt again, Torin starts at his cold ruin (Pitch C lit it from turn one). Old saves move to the new lots on load.
@@ -41,6 +43,8 @@ Frame time on this Mac is about 5 ms either way; the savings matter on smaller m
 **2026-11-28 — combat numbers.** A blow floats the damage the log just printed, so a swing and the answer are two numbers. In the reliquary, 19 and 12 sat apart and matched the log. The combat log panel fits its eight lines.
 
 **2026-11-28 — talk and hits.** A missing speaker was printed as `<null>` at the top of every conversation. Vance now opens as "Warden Vance — Oakhaven Outpost Captain". A hit spark stays on the target, so the figures stay in view. A goblin exchange showed 20 and a red 5 apart, matching the log.
+
+**2026-11-29 — pond and panels.** The spring pond was one sheet over the whole rectangle, so the tile grid and the shore rocks showed through it. The sheet now covers the water tiles only, the bed under it is flat, and the rocks and the platypus sit on the bank. Open panels hide the HUD. Pause sliders and checks use the walnut and brass skin. The journal, town, pack, and shop frames sit closer to what they hold.
 
 
 **2026-11-20 — Milestone 0 (Bootstrap & Handoff) Complete:**

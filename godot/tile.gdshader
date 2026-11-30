@@ -33,6 +33,7 @@ varying vec3 world_pos;
 varying vec3 tile_origin;
 varying vec3 box_scale;
 varying float interior;
+varying float bed;
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -65,6 +66,7 @@ float bayer4(vec2 frag) {
 void vertex() {
 	local_pos = VERTEX;
 	interior = INSTANCE_CUSTOM.r;
+	bed = INSTANCE_CUSTOM.g;
 	local_nrm = NORMAL;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	tile_origin = MODEL_MATRIX[3].xyz;
@@ -72,6 +74,20 @@ void vertex() {
 }
 
 void fragment() {
+	// Pond bed: one flat colour under the water sheet. The painted rim and
+	// mottling are what read as a broken texture through the surface.
+	if (bed > 0.5) {
+		if (fog_on > 0.5 && texture(fog_exact, (tile_origin.xz + 0.5) / fog_size).r < 0.02) {
+			discard;
+		}
+		vec3 deep = vec3(0.04, 0.13, 0.18);
+		float seen = max(seen_at(mix(tile_origin.xz, world_pos.xz, 0.5)), 0.22 * fog_on);
+		deep = mix(vec3(dot(deep, vec3(0.3, 0.59, 0.11))) * vec3(0.42, 0.45, 0.58), deep, smoothstep(0.40, 0.95, seen)) * smoothstep(0.0, 0.4, seen);
+		ALBEDO = deep;
+		ROUGHNESS = 1.0;
+		SPECULAR = 0.04;
+	} else {
+
 	vec3 base = COLOR.rgb;
 	// Per-tile tone jitter: no two blocks are quite the same paint.
 	float jitter = hash12(floor(tile_origin.xz) + 0.37) - 0.5;
@@ -143,4 +159,5 @@ void fragment() {
 	ALBEDO = base;
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.25;
+	}
 }

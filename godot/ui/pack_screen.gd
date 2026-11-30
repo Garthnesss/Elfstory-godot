@@ -21,7 +21,7 @@ var _filter := "all"
 func setup(p_session: ElfStorySession, theme_in: Theme, panel: PanelContainer) -> void:
 	session = p_session
 	_panel = panel
-	var col := UiKit.modal(self, theme_in, panel, "Pack", Vector2(1080, 590), _close)
+	var col := UiKit.modal(self, theme_in, panel, "Pack", Vector2(1000, 520), _close)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL

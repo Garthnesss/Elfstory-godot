@@ -9,7 +9,7 @@ var _body: VBoxContainer
 
 
 func setup(theme_in: Theme, panel: PanelContainer) -> void:
-	var col := UiKit.modal(self, theme_in, panel, "Oakhaven", Vector2(640, 540), _close)
+	var col := UiKit.modal(self, theme_in, panel, "Oakhaven", Vector2(600, 360), _close)
 	var s := UiKit.scroll()
 	col.add_child(s)
 	_body = UiKit.column(5)
