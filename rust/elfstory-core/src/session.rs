@@ -401,10 +401,21 @@ impl GameSession {
         }
         self.player.x = nx;
         self.player.y = ny;
-        if !self.in_town() {
-            self.delve_progress += 1;
-        }
         self.after_step_on_tile(tile.kind)
+    }
+
+    fn can_fit_item(&self, item: &Item) -> bool {
+        if item.category == ItemCategory::Quest {
+            return true;
+        }
+        if item.category == ItemCategory::Consumable
+            && self.player.inventory.iter().any(|i| {
+                i.consumable_kind.is_some() && i.consumable_kind == item.consumable_kind
+            })
+        {
+            return true;
+        }
+        self.player.inventory.len() < crate::pack::PACK_LIMIT
     }
 
     fn after_step_on_tile(&mut self, kind: TileKind) -> SessionEvent {
@@ -416,18 +427,40 @@ impl GameSession {
             .iter()
             .position(|l| l.x == px && l.y == py);
         if let Some(li) = loot_idx {
-            let loot = self.zone_mut().loot.remove(li);
-            self.fx("pickup", px, py);
-            if let Some(g) = loot.gold {
-                self.player.gold += g;
-                self.say(&format!("Picked up {g} gold."));
-            }
-            if let Some(item) = loot.item {
-                self.say(&format!("Picked up {}.", item.name));
-                self.add_item_to_player(item);
-            }
-            if !self.in_town() {
-                self.delve_progress += 1;
+            let can_take_item = self.zone().loot[li]
+                .item
+                .as_ref()
+                .map_or(true, |it| self.can_fit_item(it));
+            if can_take_item {
+                let loot = self.zone_mut().loot.remove(li);
+                self.fx("pickup", px, py);
+                if let Some(g) = loot.gold {
+                    self.player.gold += g;
+                    self.say(&format!("Picked up {g} gold."));
+                }
+                if let Some(item) = loot.item {
+                    self.say(&format!("Picked up {}.", item.name));
+                    self.add_item_to_player(item);
+                }
+                if !self.in_town() {
+                    self.delve_progress += 1;
+                }
+            } else {
+                // Take any gold on the pile even if the pack is full for the item.
+                let gold = self.zone_mut().loot[li].gold.take();
+                if let Some(g) = gold {
+                    self.player.gold += g;
+                    self.fx("pickup", px, py);
+                    self.say(&format!("Picked up {g} gold."));
+                    if !self.in_town() {
+                        self.delve_progress += 1;
+                    }
+                }
+                self.say(&format!(
+                    "Pack is full ({}/{}). Salvage or sell something first.",
+                    crate::pack::PACK_LIMIT,
+                    crate::pack::PACK_LIMIT
+                ));
             }
         }
         match kind {
@@ -730,6 +763,12 @@ impl GameSession {
     }
 
     fn transition_down(&mut self) -> SessionEvent {
+        if let Some(boss_name) = crate::run_rules::boss_blocking_descent(self.zone()) {
+            self.say(&format!(
+                "The stairs are sealed while {boss_name} still stands!"
+            ));
+            return SessionEvent::None;
+        }
         // Portal tiles carry their destination in interact_id (TS
         // overworld portals: to_barrow_1 / to_frost_1 / to_mire_1 /
         // to_dungeon_1).
@@ -746,6 +785,13 @@ impl GameSession {
         }
         let next = match self.current {
             ZoneId::Oakhaven => ZoneId::Dungeon(1),
+            ZoneId::Highspire => {
+                if self.flags.floor3_shortcut {
+                    ZoneId::Dungeon(3)
+                } else {
+                    ZoneId::Dungeon(2)
+                }
+            }
             ZoneId::Dungeon(n) => ZoneId::Dungeon(n + 1),
             ZoneId::Barrow(n) => ZoneId::Barrow(n + 1),
             ZoneId::Mire(n) => ZoneId::Mire(n + 1),
@@ -909,7 +955,29 @@ impl GameSession {
                 self.flags.discovered_zones.push(id);
             }
         }
+        if id == ZoneId::Dungeon(3) {
+            self.flags.floor3_shortcut = true;
+        }
+        crate::run_rules::prune_abyss_zones(&mut self.zones, &key);
         self.current = id;
+        // Apply Lyra's weakened-Malakor cipher once when entering Floor 5.
+        if id == ZoneId::Dungeon(5)
+            && self.flags.malakor_weakened == Some(true)
+            && !self.extra_flags.contains_key("malakorWeakenedApplied")
+        {
+            if let Some(m) = self
+                .zone_mut()
+                .enemies
+                .iter_mut()
+                .find(|e| e.archetype == EnemyArchetype::BossMalakor && e.hp > 0)
+            {
+                m.max_hp = ((m.max_hp as f64) * 0.80).round() as i32;
+                m.hp = m.hp.min(m.max_hp);
+                m.atk = ((m.atk as f64) * 0.85).round().max(1.0) as i32;
+                self.extra_flags.insert("malakorWeakenedApplied".into(), Value::Bool(true));
+                self.say("Lyra's cipher fractures Malakor's ash-ward (-20% Max HP, -15% ATK)!");
+            }
+        }
         let zone = self.zone();
         let entry = if down { zone.return_point } else { zone.spawn_point };
         // Prefer the matching stairs tile when present.
@@ -927,6 +995,10 @@ impl GameSession {
         self.cancel_aim();
         let heal_comp = self.in_town();
         self.place_companion_on_entry(heal_comp);
+        if !self.in_town() && crate::combat::has_affix(&self.player, ItemAffixId::ArcaneWard) {
+            crate::combat::apply_status(&mut self.player.statuses, StatusKind::Shielded, 4, 4);
+            self.say("Arcane Ward shimmers around you (+4 DEF, 4t).");
+        }
         self.refresh_visibility();
         self.say(&format!("You enter {}.", self.zone().name));
         SessionEvent::ZoneChanged(id)
@@ -961,13 +1033,23 @@ impl GameSession {
                         supply.name, supply.unlock_item_name
                     ));
                     if self.town.blacksmith_complete {
-                        let stock = crate::npcs::create_merchant_stock(
+                        let fresh = crate::npcs::create_merchant_stock(
                             &mut self.id_gen,
                             &mut self.rng,
                             "blacksmith",
                             Some(&self.town),
                         );
-                        self.merchant_stocks.insert("blacksmith".into(), stock);
+                        if let Some(existing) = self.merchant_stocks.get_mut("blacksmith") {
+                            if !existing.iter().any(|i| i.name == supply.unlock_item_name) {
+                                if let Some(unlocked) =
+                                    fresh.into_iter().find(|i| i.name == supply.unlock_item_name)
+                                {
+                                    existing.push(unlocked);
+                                }
+                            }
+                        } else {
+                            self.merchant_stocks.insert("blacksmith".into(), fresh);
+                        }
                     }
                 }
             }
@@ -1305,10 +1387,19 @@ impl GameSession {
     pub fn buy_item(&mut self, merchant_id: &str, index: usize) -> Result<Item, String> {
         let stock = self.merchant_stock(merchant_id);
         let item = stock.get(index).cloned().ok_or("No such item.")?;
-        if self.player.gold < item.value {
+        let qty = item.quantity.unwrap_or(1).max(1);
+        let total_cost = item.value * qty;
+        if self.player.gold < total_cost {
             return Err("Not enough gold.".into());
         }
-        self.player.gold -= item.value;
+        if !self.can_fit_item(&item) {
+            return Err(format!(
+                "Pack is full ({}/{}). Salvage or sell something first.",
+                crate::pack::PACK_LIMIT,
+                crate::pack::PACK_LIMIT
+            ));
+        }
+        self.player.gold -= total_cost;
         // One of each: the shelf used to refill itself for free.
         let shelf = self.resolve_merchant(merchant_id);
         if let Some(stock) = self.merchant_stocks.get_mut(&shelf) {
@@ -1657,14 +1748,16 @@ impl GameSession {
                     self.player.attributes = preset.attributes;
                     self.player.skills.clear();
                     self.player.hotbar = vec![None; 5];
+                    self.player.prodigies = Some(vec![]);
                     self.player.attribute_points = refunded.attribute_points;
                     self.player.skill_points = refunded.skill_points;
+                    self.cancel_aim();
                     let d =
                         compute_derived_stats(&self.player, Some(&self.flags), Some(&self.town));
                     self.player.max_hp = d.max_hp;
-                    self.player.hp = d.max_hp;
+                    self.player.hp = self.player.hp.min(d.max_hp);
                     self.player.max_mana = d.max_mana;
-                    self.player.mana = d.max_mana;
+                    self.player.mana = self.player.mana.min(d.max_mana);
                 }
                 None
             }
@@ -2019,24 +2112,17 @@ impl GameSession {
     /// zone at this revision. Terrain is most of the snapshot and changes
     /// on a few actions in a hundred.
     pub fn snapshot_json(&self, known_zone: &str, known_rev: u32) -> Value {
-        let mut v = self.state_json();
-        if known_zone == self.current.to_string_id() && known_rev == self.tile_rev {
-            if let Some(z) = v.get_mut("zone").and_then(Value::as_object_mut) {
-                z.remove("tiles");
-                z.remove("usedTiles");
-            }
-        }
-        v
+        let same = known_zone == self.current.to_string_id() && known_rev == self.tile_rev;
+        self.state_json_inner(!same)
     }
 
     /// JSON snapshot for the Godot front-end.
     pub fn state_json(&self) -> Value {
+        self.state_json_inner(true)
+    }
+
+    fn state_json_inner(&self, include_terrain: bool) -> Value {
         let zone = self.zone();
-        let tiles: Vec<Vec<String>> = zone
-            .tiles
-            .iter()
-            .map(|row| row.iter().map(|t| shown_kind(t).to_string()).collect())
-            .collect();
         // Per tile: 0 never seen, 1 remembered, 2 in sight now.
         let sight: Vec<String> = zone
             .tiles
@@ -2065,41 +2151,73 @@ impl GameSession {
                 })
             })
             .collect();
+        let mut zone_obj = serde_json::Map::new();
+        zone_obj.insert("id".into(), json!(zone.id.to_string_id()));
+        zone_obj.insert("name".into(), json!(zone.name));
+        zone_obj.insert("subtitle".into(), json!(zone.subtitle));
+        zone_obj.insert("isTown".into(), json!(zone.is_town));
+        zone_obj.insert("width".into(), json!(zone.width));
+        zone_obj.insert("height".into(), json!(zone.height));
+        zone_obj.insert("sight".into(), json!(sight));
+        zone_obj.insert("tileRev".into(), json!(self.tile_rev));
+        if include_terrain {
+            let tiles: Vec<Vec<String>> = zone
+                .tiles
+                .iter()
+                .map(|row| row.iter().map(|t| shown_kind(t).to_string()).collect())
+                .collect();
+            let mut tile_labels = serde_json::Map::new();
+            for row in &zone.tiles {
+                for t in row {
+                    let kind = shown_kind(t);
+                    if !matches!(kind, "floor" | "road" | "wall") {
+                        if let Some(lbl) = t.label.as_deref().filter(|s| !s.is_empty()) {
+                            tile_labels.insert(format!("{},{}", t.x, t.y), Value::String(lbl.to_string()));
+                        }
+                    }
+                }
+            }
+            zone_obj.insert("tiles".into(), json!(tiles));
+            zone_obj.insert("usedTiles".into(), json!(self.used_tiles()));
+            zone_obj.insert("tileLabels".into(), Value::Object(tile_labels));
+        }
+        zone_obj.insert(
+            "enemies".into(),
+            json!(zone.enemies.iter().filter(|e| e.hp > 0).map(|e| json!({
+                "id": e.id, "name": e.name, "glyph": e.glyph, "x": e.x, "y": e.y,
+                "archetype": e.archetype.as_str(),
+                "hp": e.hp, "maxHp": e.max_hp, "atk": e.atk, "def": e.def,
+                "isBoss": e.is_boss.unwrap_or(false),
+                "isElite": e.is_elite.unwrap_or(false),
+                "rank": e.rank.map(|r| r.as_str()),
+                "rankTitle": e.rank_title,
+                "alerted": e.alerted,
+                "visible": seen(e.x, e.y, true),
+                "statuses": e.statuses.iter().map(|st| json!({
+                    "kind": st.kind.as_str(), "turns": st.turns, "potency": st.potency,
+                })).collect::<Vec<_>>(),
+                "intent": e.intent.as_ref().map(|it| json!({
+                    "label": it.label, "damage": it.damage, "targetTiles": it.target_tiles,
+                })),
+            })).collect::<Vec<_>>()),
+        );
+        zone_obj.insert(
+            "npcs".into(),
+            json!(zone.npcs.iter().map(|n| json!({
+                "id": n.id, "name": n.name, "title": n.title, "glyph": n.glyph, "x": n.x, "y": n.y,
+                "visible": seen(n.x, n.y, false),
+            })).collect::<Vec<_>>()),
+        );
+        zone_obj.insert("critters".into(), json!(critters));
+        zone_obj.insert(
+            "loot".into(),
+            json!(zone.loot.iter().map(|l| json!({
+                "x": l.x, "y": l.y, "gold": l.gold, "visible": seen(l.x, l.y, false),
+                "itemName": l.item.as_ref().map(|i| i.name.clone()),
+            })).collect::<Vec<_>>()),
+        );
         json!({
-            "zone": {
-                "id": zone.id.to_string_id(),
-                "name": zone.name,
-                "subtitle": zone.subtitle,
-                "isTown": zone.is_town,
-                "width": zone.width,
-                "height": zone.height,
-                "tiles": tiles,
-                "sight": sight,
-                "tileRev": self.tile_rev,
-                "usedTiles": self.used_tiles(),
-                "enemies": zone.enemies.iter().filter(|e| e.hp > 0).map(|e| json!({
-                    "id": e.id, "name": e.name, "glyph": e.glyph, "x": e.x, "y": e.y,
-                    "archetype": e.archetype.as_str(),
-                    "hp": e.hp, "maxHp": e.max_hp, "isBoss": e.is_boss.unwrap_or(false),
-                    "alerted": e.alerted,
-                    "visible": seen(e.x, e.y, true),
-                    "statuses": e.statuses.iter().map(|st| json!({
-                        "kind": st.kind.as_str(), "turns": st.turns, "potency": st.potency,
-                    })).collect::<Vec<_>>(),
-                    "intent": e.intent.as_ref().map(|it| json!({
-                        "label": it.label, "damage": it.damage, "targetTiles": it.target_tiles,
-                    })),
-                })).collect::<Vec<_>>(),
-                "npcs": zone.npcs.iter().map(|n| json!({
-                    "id": n.id, "name": n.name, "title": n.title, "glyph": n.glyph, "x": n.x, "y": n.y,
-                    "visible": seen(n.x, n.y, false),
-                })).collect::<Vec<_>>(),
-                "critters": critters,
-                "loot": zone.loot.iter().map(|l| json!({
-                    "x": l.x, "y": l.y, "gold": l.gold, "visible": seen(l.x, l.y, false),
-                    "itemName": l.item.as_ref().map(|i| i.name.clone()),
-                })).collect::<Vec<_>>(),
-            },
+            "zone": Value::Object(zone_obj),
             "player": serde_json::to_value(&self.player).unwrap_or(Value::Null),
             "derived": serde_json::to_value(self.derived()).unwrap_or(Value::Null),
             "town": serde_json::to_value(&self.town).unwrap_or(Value::Null),

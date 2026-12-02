@@ -96,8 +96,10 @@ fn unseal(tile: &mut Tile) {
 
 impl GameSession {
     /// TS `addItemToPlayer`: consumables stack onto an existing stack of
-    /// the same kind; everything else is appended.
-    pub(crate) fn add_item_to_player(&mut self, item: Item) {
+    /// the same kind; everything else is appended. Re-mints colliding IDs so
+    /// ground loot from freshly generated floors never shares an ID with
+    /// starter or carried gear.
+    pub(crate) fn add_item_to_player(&mut self, mut item: Item) {
         if item.category == ItemCategory::Consumable {
             if let Some(existing) = self
                 .player
@@ -108,6 +110,11 @@ impl GameSession {
                 existing.quantity = Some(existing.quantity.unwrap_or(1) + item.quantity.unwrap_or(1));
                 return;
             }
+        }
+        while self.player.inventory.iter().any(|i| i.id == item.id)
+            || self.player.equipped.values().any(|i| i.id == item.id)
+        {
+            item.id = self.id_gen.next_id();
         }
         self.player.inventory.push(item);
     }
@@ -817,7 +824,7 @@ impl GameSession {
         let entry = crate::npcs::lore_entry(id?)?;
         if !self.record_lore(entry.id) {
             self.say("This stele is already transcribed in your survey notes.");
-            return Some(SessionEvent::None);
+            return None;
         }
         self.fx("pickup", x, y);
         Some(self.set_prompt(SpecialPrompt {
@@ -1123,9 +1130,9 @@ impl GameSession {
                 let d = self.derived();
                 let p = &mut self.player;
                 p.max_hp = d.max_hp;
-                p.hp = d.max_hp;
+                p.hp = p.hp.min(d.max_hp);
                 p.max_mana = d.max_mana;
-                p.mana = d.max_mana;
+                p.mana = p.mana.min(d.max_mana);
                 self.fx("level_up", x, y);
                 self.say("Attributes and Skills refunded! Open Skills [K] to build anew.");
             }

@@ -361,6 +361,8 @@ string_enum!(StatusKind {
     Hasted => "hasted",
     Cauterized => "cauterized",
     SpineGuard => "spine_guard",
+    Thorns => "thorns",
+    DodgeSurge => "dodge_surge",
 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

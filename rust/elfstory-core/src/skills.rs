@@ -591,6 +591,8 @@ pub fn compute_derived_stats(
                 def += 5;
                 thorns += 6;
             }
+            StatusKind::Thorns => thorns += st.potency,
+            StatusKind::DodgeSurge => dodge_chance += st.potency as f64,
             _ => {}
         }
     }

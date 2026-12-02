@@ -63,8 +63,22 @@ const SFX := {
 	"spore_burst": ["res://assets/audio/rpg/cloth1.ogg"],
 	"boss_roar": ["res://assets/audio/ui/bong_001.wav"],
 	"haste": ["res://assets/audio/ui/maximize_006.wav"],
+	"heal": ["res://assets/audio/ui/confirmation_002.wav"],
+	"mana": ["res://assets/audio/ui/maximize_006.wav"],
+	"cleave": ["res://assets/audio/rpg/knifeSlice2.ogg", "res://assets/audio/rpg/knifeSlice.ogg"],
+	"shield_bash": ["res://assets/audio/rpg/metalPot1.ogg"],
+	"ember_lance": ["res://assets/audio/rpg/chop.ogg"],
+	"venom_tip": ["res://assets/audio/rpg/knifeSlice.ogg"],
+	"executioners_mark": ["res://assets/audio/ui/bong_001.wav"],
+	"windup": ["res://assets/audio/ui/question_001.wav"],
+	"shop_buy": ["res://assets/audio/rpg/handleCoins.ogg"],
+	"shop_sell": ["res://assets/audio/rpg/handleCoins.ogg"],
+	"temper": ["res://assets/audio/rpg/metalPot1.ogg"],
 	"ui_click": ["res://assets/audio/ui/click_001.wav"],
 }
+const UI_BUS_CUES := [
+	"ui_click", "prompt", "level_up", "town_build", "town_relocate", "town_tier_up",
+]
 const STEP_SFX := [
 	"res://assets/audio/rpg/footstep00.ogg", "res://assets/audio/rpg/footstep01.ogg",
 	"res://assets/audio/rpg/footstep02.ogg", "res://assets/audio/rpg/footstep03.ogg",
@@ -146,6 +160,8 @@ var terrain_zone := ""
 var terrain_rev := -1
 var terrain_tiles: Array = []
 var terrain_used: Array = []
+var terrain_labels: Dictionary = {}
+var ui_audio: AudioStreamPlayer
 var pack_screen: PackScreen
 var journal_screen: JournalScreen
 var pause_menu: PauseMenu
@@ -176,6 +192,10 @@ var save_dir_override := "" # dev: --elfstory-save-dir=<abs path>
 var saving_enabled := true # off in --elfstory-capture smoke runs
 var actions_since_save := 0
 const AUTOSAVE_EVERY := 25 # forwarded actions between autosaves
+
+
+func _exit_tree() -> void:
+	UiKit.on_click = Callable()
 
 
 func _ready() -> void:
@@ -212,6 +232,10 @@ func _ready() -> void:
 		ap.bus = &"SFX"
 		add_child(ap)
 		sfx_players.append(ap)
+	ui_audio = AudioStreamPlayer.new()
+	ui_audio.bus = &"UI"
+	add_child(ui_audio)
+	UiKit.on_click = func() -> void: play_sfx("ui_click")
 
 	session = ElfStorySession.new()
 	build_ui()
@@ -326,9 +350,12 @@ func _restore_terrain(zone: Dictionary) -> void:
 		terrain_rev = _as_int(zone.get("tileRev", 0))
 		terrain_tiles = zone["tiles"] as Array
 		terrain_used = zone.get("usedTiles", []) as Array
+		var lbl_v: Variant = zone.get("tileLabels", {})
+		terrain_labels = lbl_v as Dictionary if lbl_v is Dictionary else {}
 	else:
 		zone["tiles"] = terrain_tiles
 		zone["usedTiles"] = terrain_used
+		zone["tileLabels"] = terrain_labels
 
 
 func _bind_fog() -> void:
@@ -859,12 +886,9 @@ func tile_color(kind: String, is_town: bool, zone_id: String = "", tx: int = 0, 
 			return Color(0.50, 0.50, 0.50)
 
 
-## One quad per water tile (town zones only). The old sheet was the pond's
-## bounding box, so it covered the grass at the corners and the tile grid
-## showed through it. The bed under this sheet is flat (see tile.gdshader).
-func build_water(tiles: Array, is_town: bool, covered: Dictionary) -> void:
-	if not is_town:
-		return
+## One quad per water tile (town ponds and Silverwood Vale river).
+## The bed under this sheet is flat (see tile.gdshader).
+func build_water(tiles: Array, _is_town: bool, covered: Dictionary) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := 0
@@ -916,7 +940,7 @@ func build_landmarks(placements: Array) -> void:
 		var url := str(p.get("url", ""))
 		var light_data: Variant = p.get("light")
 		# Pitch C Oakhaven: the woodland oaks and platypus are mounted by OakhavenDiorama.
-		if pid.begins_with("prop:oak_") or pid == "landmark:old_outpost_oak":
+		if pid.begins_with("prop:oak_") or pid == "landmark:old_outpost_oak" or pid == "growth:tier2_pond_totem":
 			continue
 		var fname := url.get_file()
 		var target := _as_float(p.get("targetWidthTiles", 3.0), 3.0)
@@ -1984,11 +2008,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_look_armed = true
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed and title_screen == null:
 		var mb := event as InputEventMouseButton
+		if modal_open():
+			return
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 			cam_zoom = clampf(cam_zoom - 0.08, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			cam_zoom = clampf(cam_zoom + 0.08, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
-		elif mb.button_index == MOUSE_BUTTON_LEFT and not modal_open():
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			_click_world(mb.position)
 		return
 	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
@@ -2011,6 +2037,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if screen_open():
 			_screen_key(k.physical_keycode)
 			return
+		if k.physical_keycode == KEY_K and not (merchant_panel.visible or dialogue_panel.visible):
+			toggle_skills_panel()
+			return
+		if merchant_panel.visible or dialogue_panel.visible or skills_panel.visible:
+			return # modal is up; don't act or move camera behind it
 		match k.physical_keycode:
 			KEY_V:
 				chase_mode = not chase_mode
@@ -2024,12 +2055,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				cam_yaw -= PI * 0.5
 			KEY_F, KEY_ENTER, KEY_KP_ENTER:
 				_act_or_confirm()
-			KEY_K:
-				if not (merchant_panel.visible or dialogue_panel.visible):
-					toggle_skills_panel()
 			_:
-				if merchant_panel.visible or dialogue_panel.visible or skills_panel.visible:
-					return # modal is up; don't act behind it
 				var code := k.physical_keycode
 				if _shortcut(code):
 					return
@@ -2066,7 +2092,7 @@ func modal_open() -> bool:
 func _act_or_confirm() -> void:
 	if is_aiming():
 		do_session_action(func() -> String: return session.confirm_target())
-	elif not (merchant_panel.visible or dialogue_panel.visible):
+	elif not modal_open():
 		do_interact()
 
 
@@ -2363,19 +2389,20 @@ func build_ui() -> void:
 	hud_body.add_theme_font_size_override("font_size", 13)
 	hud_box.add_child(hud_body)
 
-	# Log, bottom-left: the last 8 lines from the snapshot.
+	# Log, bottom-left: the last 8 lines from the snapshot (410px wide so it clears
+	# the 570px hotbar at minimum window width 1024x600 with a 24px gap).
 	log_panel = make_panel()
 	log_panel.anchor_top = 1.0
 	log_panel.anchor_bottom = 1.0
 	log_panel.offset_left = 10
 	log_panel.offset_top = -184
-	log_panel.offset_right = 550
+	log_panel.offset_right = 420
 	log_panel.offset_bottom = -10
 	layer.add_child(log_panel)
 	log_label = RichTextLabel.new()
 	log_label.bbcode_enabled = false
 	log_label.scroll_following = true
-	log_label.custom_minimum_size = Vector2(520, 150)
+	log_label.custom_minimum_size = Vector2(390, 150)
 	log_label.add_theme_font_size_override("normal_font_size", 14)
 	log_label.add_theme_color_override("default_color", Color(UI_INK, 0.92))
 	log_panel.add_child(log_label)
@@ -2441,7 +2468,7 @@ func build_ui() -> void:
 	hotbar_panel.anchor_right = 1.0
 	hotbar_panel.anchor_top = 1.0
 	hotbar_panel.anchor_bottom = 1.0
-	hotbar_panel.offset_left = -640
+	hotbar_panel.offset_left = -580
 	hotbar_panel.offset_right = -10
 	hotbar_panel.offset_top = -88
 	hotbar_panel.offset_bottom = -10
@@ -2461,12 +2488,19 @@ func build_ui() -> void:
 	skills_panel.offset_top = -270
 	skills_panel.offset_bottom = 270
 	layer.add_child(skills_panel)
+	var sk_wrap := VBoxContainer.new()
+	sk_wrap.add_theme_constant_override("separation", 8)
+	skills_panel.add_child(sk_wrap)
 	var sk_scroll := ScrollContainer.new()
-	sk_scroll.custom_minimum_size = Vector2(640, 520)
-	skills_panel.add_child(sk_scroll)
+	sk_scroll.custom_minimum_size = Vector2(640, 476)
+	sk_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sk_wrap.add_child(sk_scroll)
 	skills_box = VBoxContainer.new()
 	skills_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sk_scroll.add_child(skills_box)
+	var sk_close := make_button("Close  (K / Esc)")
+	sk_close.pressed.connect(func() -> void: skills_panel.hide())
+	sk_wrap.add_child(sk_close)
 	skills_panel.hide()
 
 	# Merchant modal, centred.
@@ -2784,7 +2818,15 @@ func _update_look() -> void:
 	if tile.x < 0 or tile.y < 0 or tile.x >= map_w or tile.y >= map_h or Look.sight(zone, tile.x, tile.y) == 0:
 		_hide_look()
 		return
-	look_marker.position = Vector3(float(tile.x), OakhavenDiorama.tile_elevation(zid, tile.x, tile.y) + 0.04, float(tile.y))
+	var elev := OakhavenDiorama.tile_elevation(zid, tile.x, tile.y)
+	var marker_y := elev + 0.06
+	if tile.y >= 0 and tile.y < tiles.size():
+		var row: Array = tiles[tile.y] as Array
+		if tile.x >= 0 and tile.x < row.size():
+			var k := str(row[tile.x])
+			if TALL_HEIGHTS.has(k) and not uses_prop_model(k, zid):
+				marker_y = elev + _as_float(TALL_HEIGHTS[k]) + 0.05
+	look_marker.position = Vector3(float(tile.x), marker_y, float(tile.y))
 	look_marker.visible = true
 	var text := Look.blurb(zone, state.get("player", {}) as Dictionary, tile.x, tile.y)
 	if text == "":
@@ -2795,8 +2837,10 @@ func _update_look() -> void:
 	if quest_panel != null and quest_panel.visible:
 		top = quest_panel.offset_bottom + 8.0
 	look_panel.offset_top = top
-	var lines := text.split("\n")
-	look_panel.offset_bottom = top + 16.0 + float(lines.size()) * 22.0
+	var visual_lines := 0
+	for ln: String in text.split("\n"):
+		visual_lines += maxi(1, ceili(float(ln.length()) / 28.0))
+	look_panel.offset_bottom = top + 20.0 + float(visual_lines) * 22.0
 	look_panel.show()
 
 
@@ -3123,7 +3167,7 @@ func rebuild_merchant_rows() -> void:
 	for i: int in stock.size():
 		var item: Dictionary = stock[i] as Dictionary
 		var qty := _as_int(item.get("quantity", 1), 1)
-		var price := _as_int(item.get("value", 0))
+		var price := _as_int(item.get("value", 0)) * maxi(1, qty)
 		_merchant_row("%s%s (%s)" % [str(item.get("name", "?")), " ×%d" % qty if qty > 1 else "", str(item.get("rarity", ""))],
 			str(item.get("description", "")), "Buy  %dg" % price, price <= gold, _on_buy_item.bind(i))
 	var pack := UiKit.parse(session.pack_json())
@@ -3383,7 +3427,8 @@ func _play_cue(cue: Dictionary) -> void:
 	var cdx := _as_int(cue.get("dx", 0))
 	var cdy := _as_int(cue.get("dy", 0))
 	_cue_juice(kind, cx, cy, cdx, cdy, _as_int(cue.get("amount", 0)))
-	var at := Vector3(float(cx), 0.6, float(cy))
+	var elev := OakhavenDiorama.tile_elevation(current_zone_id, cx, cy)
+	var at := Vector3(float(cx), elev + 0.6, float(cy))
 	var dir := Vector3(float(cdx), 0.0, float(cdy))
 	match kind:
 		"hit", "crit":
@@ -3391,7 +3436,7 @@ func _play_cue(cue: Dictionary) -> void:
 			# from the attacker's origin: spawn it on the attacker's tile,
 			# facing the target, shrunk to the 1-unit tile grid.
 			if dir.length() > 0.0:
-				var from := Vector3(at.x - dir.x, 0.0, at.z - dir.z)
+				var from := Vector3(at.x - dir.x, elev, at.z - dir.z)
 				var swing := VFXEffect.spawn(VFX_SLASH, fx_root, from, Basis.looking_at(dir.normalized(), Vector3.UP))
 				swing.scale = Vector3.ONE * SLASH_SCALE
 			# The spark is authored at about two tiles across. Keep a hit on the
@@ -3461,10 +3506,17 @@ func play_sfx(kind: String) -> void:
 	var stream := sfx_stream(kind)
 	if stream == null:
 		return
+	if kind in UI_BUS_CUES and ui_audio != null:
+		ui_audio.stream = stream
+		ui_audio.volume_db = 0.0
+		ui_audio.pitch_scale = 1.0
+		ui_audio.play()
+		return
 	var ap: AudioStreamPlayer = sfx_players[sfx_next] as AudioStreamPlayer
 	sfx_next = (sfx_next + 1) % sfx_players.size()
 	ap.stream = stream
 	ap.volume_db = 0.0
+	ap.pitch_scale = randf_range(0.94, 1.06)
 	ap.play()
 
 
@@ -3479,6 +3531,7 @@ func play_step() -> void:
 	sfx_next = (sfx_next + 1) % sfx_players.size()
 	ap.stream = sfx_cache[path] as AudioStream
 	ap.volume_db = -8.0
+	ap.pitch_scale = randf_range(0.93, 1.07)
 	ap.play()
 
 
