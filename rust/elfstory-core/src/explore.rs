@@ -96,7 +96,20 @@ impl GameSession {
             _ => 2,
         };
         rows.sort_by(|a, b| rank(a).cmp(&rank(b)).then(a["title"].as_str().cmp(&b["title"].as_str())));
-        json!({ "quests": rows, "total": crate::npcs::quest_defs().len() })
+        let mut lore: Vec<Value> = self
+            .flags
+            .read_lore_ids
+            .iter()
+            .filter_map(|id| crate::npcs::lore_entry(id))
+            .map(|e| json!({ "id": e.id, "title": e.title, "text": e.text }))
+            .collect();
+        lore.sort_by(|a, b| a["title"].as_str().cmp(&b["title"].as_str()));
+        json!({
+            "quests": rows,
+            "total": crate::npcs::quest_defs().len(),
+            "lore": lore,
+            "loreTotal": crate::npcs::lore_entries().len(),
+        })
     }
 }
 

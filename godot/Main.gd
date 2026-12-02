@@ -83,6 +83,21 @@ const STEP_SFX := [
 	"res://assets/audio/rpg/footstep00.ogg", "res://assets/audio/rpg/footstep01.ogg",
 	"res://assets/audio/rpg/footstep02.ogg", "res://assets/audio/rpg/footstep03.ogg",
 ]
+const PORTRAITS := {
+	"bram": "res://assets/portraits/portrait_bram_1794634617902.jpg",
+	"corvus": "res://assets/portraits/portrait_corvus_1794537785514.jpg",
+	"darek": "res://assets/portraits/portrait_darek_1794634620253.jpg",
+	"halda": "res://assets/portraits/portrait_halda_1794634618989.jpg",
+	"kaelen": "res://assets/portraits/portrait_kaelen_1794537786190.jpg",
+	"lyra": "res://assets/portraits/portrait_lyra_1794537782827.jpg",
+	"mira": "res://assets/portraits/portrait_mira_1794537782634.jpg",
+	"orin": "res://assets/portraits/portrait_orin_1794537785766.jpg",
+	"rowan": "res://assets/portraits/portrait_rowan_1794634591930.jpg",
+	"sylva": "res://assets/portraits/portrait_sylva_1794634618311.jpg",
+	"torin": "res://assets/portraits/portrait_torin_1794537782658.jpg",
+	"vance": "res://assets/portraits/portrait_vance_1794537783424.jpg",
+	"vex": "res://assets/portraits/portrait_vex_1794537783530.jpg",
+}
 const SFX_VOICES := 6
 const SLASH_SCALE := 0.55 # slash.tscn spans ~3 units; tiles are 1
 const SPARKLE_SECONDS := 0.8
@@ -162,6 +177,17 @@ var terrain_tiles: Array = []
 var terrain_used: Array = []
 var terrain_labels: Dictionary = {}
 var ui_audio: AudioStreamPlayer
+var action_bar_panel: PanelContainer
+var prompt_pill_panel: PanelContainer
+var prompt_pill_label: Label
+var dialogue_portrait: TextureRect
+var dialogue_speaker_label: Label
+var _dialogue_choice_ids: Array[String] = []
+var minimap_panel: PanelContainer
+var minimap_view: MinimapView
+var minimap_enabled := true
+var death_panel: PanelContainer
+var death_label: Label
 var pack_screen: PackScreen
 var journal_screen: JournalScreen
 var pause_menu: PauseMenu
@@ -312,6 +338,9 @@ func refresh() -> void:
 	update_hud()
 	update_log()
 	rebuild_quest_tracker()
+	update_prompt_pill()
+	if minimap_view != null:
+		minimap_view.update_map(state["zone"] as Dictionary, state["player"] as Dictionary)
 
 	var zone: Dictionary = state["zone"]
 	var zid := str(zone["id"])
@@ -371,6 +400,8 @@ func handle_event(ev: String) -> void:
 		auto_kind = "" # anything notable stops walking on its own
 	if ev.begins_with("zone_changed:") or ev == "player_died":
 		autosave()
+	if ev == "player_died":
+		_show_death_summary()
 	if ev.begins_with("dialogue:"):
 		open_dialogue(ev.trim_prefix("dialogue:"))
 	elif ev.begins_with("prompt:"):
@@ -550,6 +581,8 @@ func rebuild_world() -> void:
 							grass_skip["%d,%d" % [tx, tz]] = true
 
 	build_water(tiles, is_town, covered)
+	if zid == "overworld":
+		_build_overworld_signs(tiles, zone)
 	if grass_zone:
 		var grass := Grass.build(tiles, grass_skip)
 		if grass != null:
@@ -658,6 +691,32 @@ func _overlay_meshes(n: Node, mat: Material) -> void:
 		(n as MeshInstance3D).material_overlay = mat
 	for c: Node in n.get_children():
 		_overlay_meshes(c, mat)
+
+
+func _build_overworld_signs(tiles: Array, zone: Dictionary) -> void:
+	var labels_v: Variant = zone.get("tileLabels")
+	if not (labels_v is Dictionary):
+		return
+	var labels: Dictionary = labels_v
+	for y: int in tiles.size():
+		var row: Array = tiles[y]
+		for x: int in row.size():
+			var kind := str(row[x])
+			if kind != "gate_city" and kind != "stairs_down":
+				continue
+			var key := "%d,%d" % [x, y]
+			if not labels.has(key):
+				continue
+			var lbl := Label3D.new()
+			lbl.text = str(labels[key])
+			lbl.font_size = 38
+			lbl.pixel_size = 0.0065
+			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			lbl.modulate = Color(1.0, 0.90, 0.56) if kind == "gate_city" else Color(0.75, 0.90, 1.0)
+			lbl.outline_size = 8
+			lbl.outline_modulate = Color(0.06, 0.05, 0.04)
+			lbl.position = Vector3(float(x), 3.2 if kind == "gate_city" else 1.8, float(y))
+			landmarks_root.add_child(lbl)
 
 
 func _build_story_props(zone: Dictionary) -> void:
@@ -1175,17 +1234,17 @@ func build_lot_markers() -> void:
 			_add_part_box(marker, Vector3(w, 0.05, 0.06), Vector3(0.0, 0.34, sz), rim_col)
 		for sx: float in [-hx, hx]:
 			_add_part_box(marker, Vector3(0.06, 0.05, d), Vector3(sx, 0.34, 0.0), rim_col)
-		if ready or built:
-			var lbl := Label3D.new()
-			lbl.text = str(lot["label"]) + ("  ★" if UiKit.as_flag(lot["wish"]) and not UiKit.as_flag(board.get("wishClaimed")) else "")
-			lbl.font_size = 44
-			lbl.pixel_size = 0.006
-			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			lbl.modulate = Color(1.0, 0.88, 0.52)
-			lbl.outline_size = 8
-			lbl.outline_modulate = Color(0.08, 0.07, 0.05)
-			lbl.position = Vector3(0.0, 1.3, 0.0)
-			marker.add_child(lbl)
+		var lbl := Label3D.new()
+		var wish_star := "  ★" if UiKit.as_flag(lot["wish"]) and not UiKit.as_flag(board.get("wishClaimed")) else ""
+		lbl.text = str(lot["label"]) + wish_star
+		lbl.font_size = 42 if (ready or built) else 34
+		lbl.pixel_size = 0.006
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.modulate = Color(1.0, 0.88, 0.52) if (ready or built) else Color(0.86, 0.80, 0.66, 0.85)
+		lbl.outline_size = 8
+		lbl.outline_modulate = Color(0.08, 0.07, 0.05)
+		lbl.position = Vector3(0.0, 1.3, 0.0)
+		marker.add_child(lbl)
 		landmarks_root.add_child(marker)
 
 
@@ -2037,6 +2096,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		if screen_open():
 			_screen_key(k.physical_keycode)
 			return
+		if death_panel != null and death_panel.visible:
+			if k.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+				death_panel.hide()
+				_sync_chrome()
+			return
+		if dialogue_panel.visible:
+			if k.physical_keycode >= KEY_1 and k.physical_keycode <= KEY_9:
+				var idx := int(k.physical_keycode - KEY_1)
+				if idx >= 0 and idx < _dialogue_choice_ids.size():
+					if prompt_open:
+						_on_prompt_choice(_dialogue_choice_ids[idx])
+					else:
+						_on_dialogue_choice(_dialogue_choice_ids[idx])
+			return
 		if k.physical_keycode == KEY_K and not (merchant_panel.visible or dialogue_panel.visible):
 			toggle_skills_panel()
 			return
@@ -2086,7 +2159,7 @@ func screen_open() -> bool:
 
 
 func modal_open() -> bool:
-	return title_screen != null or screen_open() or merchant_panel.visible or dialogue_panel.visible or skills_panel.visible
+	return title_screen != null or screen_open() or merchant_panel.visible or dialogue_panel.visible or skills_panel.visible or (death_panel != null and death_panel.visible)
 
 
 func _act_or_confirm() -> void:
@@ -2098,7 +2171,10 @@ func _act_or_confirm() -> void:
 
 ## One "back" for Esc and the pad's B: close the top thing, else pause.
 func _back() -> void:
-	if pack_screen.visible:
+	if death_panel != null and death_panel.visible:
+		death_panel.hide()
+		_sync_chrome()
+	elif pack_screen.visible:
 		pack_screen.hide()
 	elif journal_screen.visible:
 		journal_screen.hide()
@@ -2145,6 +2221,9 @@ func _shortcut(code: Key) -> bool:
 			_pack_result(UiKit.parse(session.pack_action("rest", "")))
 		KEY_X:
 			auto_kind = "explore"
+		KEY_M:
+			minimap_enabled = not minimap_enabled
+			_sync_chrome()
 		_:
 			return false
 	return true
@@ -2291,8 +2370,16 @@ func _pad_input(event: InputEvent) -> void:
 			_shortcut(KEY_H)
 		JOY_BUTTON_BACK:
 			journal_screen.open()
+		JOY_BUTTON_LEFT_STICK:
+			toggle_skills_panel()
+		JOY_BUTTON_RIGHT_STICK:
+			town_screen.open(UiKit.as_dict(state.get("townBoard")))
 		JOY_BUTTON_LEFT_SHOULDER:
-			cam_yaw += PI * 0.5
+			if is_aiming():
+				session.cycle_target()
+				refresh()
+			else:
+				cam_yaw += PI * 0.5
 		JOY_BUTTON_RIGHT_SHOULDER:
 			cam_yaw -= PI * 0.5
 		JOY_BUTTON_LEFT_STICK:
@@ -2400,7 +2487,7 @@ func build_ui() -> void:
 	log_panel.offset_bottom = -10
 	layer.add_child(log_panel)
 	log_label = RichTextLabel.new()
-	log_label.bbcode_enabled = false
+	log_label.bbcode_enabled = true
 	log_label.scroll_following = true
 	log_label.custom_minimum_size = Vector2(390, 150)
 	log_label.add_theme_font_size_override("normal_font_size", 14)
@@ -2437,27 +2524,151 @@ func build_ui() -> void:
 	look_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	look_panel.add_child(look_label)
 
+	# Fog-aware Minimap, below HUD (toggle with M).
+	minimap_panel = make_panel()
+	minimap_panel.offset_left = 10
+	minimap_panel.offset_top = 248
+	minimap_panel.offset_right = 216
+	minimap_panel.offset_bottom = 392
+	minimap_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(minimap_panel)
+	minimap_view = MinimapView.new()
+	minimap_panel.add_child(minimap_view)
+
+	# Compact HUD Action Bar, bottom-right above hotbar.
+	action_bar_panel = make_panel()
+	action_bar_panel.anchor_left = 1.0
+	action_bar_panel.anchor_right = 1.0
+	action_bar_panel.anchor_top = 1.0
+	action_bar_panel.anchor_bottom = 1.0
+	action_bar_panel.offset_left = -580
+	action_bar_panel.offset_right = -10
+	action_bar_panel.offset_top = -132
+	action_bar_panel.offset_bottom = -94
+	var ab_sb := StyleBoxFlat.new()
+	ab_sb.bg_color = Color(0.11, 0.075, 0.045, 0.92)
+	ab_sb.border_color = UI_BRASS
+	ab_sb.set_border_width_all(1)
+	ab_sb.set_corner_radius_all(6)
+	ab_sb.set_content_margin_all(4.0)
+	action_bar_panel.add_theme_stylebox_override("panel", ab_sb)
+	layer.add_child(action_bar_panel)
+	var ab_row := HBoxContainer.new()
+	ab_row.add_theme_constant_override("separation", 4)
+	ab_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	action_bar_panel.add_child(ab_row)
+	var actions: Array = [
+		["Pack (I)", func() -> void: pack_screen.open()],
+		["Skills (K)", func() -> void: toggle_skills_panel()],
+		["Journal (J)", func() -> void: journal_screen.open()],
+		["Town (T)", func() -> void: town_screen.open(UiKit.as_dict(state.get("townBoard")))],
+		["Map (M)", func() -> void:
+			minimap_enabled = not minimap_enabled
+			_sync_chrome()],
+		["Heal (H)", func() -> void: _shortcut(KEY_H)],
+		["Rest (R)", func() -> void: _shortcut(KEY_R)],
+		["Explore (X)", func() -> void: _shortcut(KEY_X)],
+		["Menu", func() -> void: _open_pause()],
+	]
+	for a_var: Variant in actions:
+		var pair: Array = a_var as Array
+		var b := make_button(str(pair[0]))
+		b.add_theme_font_size_override("font_size", 11)
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(pair[1] as Callable)
+		ab_row.add_child(b)
+
+	# Contextual [F] proximity prompt / Aim banner, bottom-centre.
+	prompt_pill_panel = make_panel()
+	prompt_pill_panel.anchor_left = 0.5
+	prompt_pill_panel.anchor_right = 0.5
+	prompt_pill_panel.anchor_top = 1.0
+	prompt_pill_panel.anchor_bottom = 1.0
+	prompt_pill_panel.offset_left = -260
+	prompt_pill_panel.offset_right = 260
+	prompt_pill_panel.offset_top = -172
+	prompt_pill_panel.offset_bottom = -138
+	prompt_pill_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prompt_pill_panel.visible = false
+	layer.add_child(prompt_pill_panel)
+	prompt_pill_label = make_label()
+	prompt_pill_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt_pill_label.add_theme_font_size_override("font_size", 14)
+	prompt_pill_label.add_theme_color_override("font_color", UI_GOLD)
+	prompt_pill_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prompt_pill_panel.add_child(prompt_pill_label)
+
+	# Death summary modal, centred.
+	death_panel = make_panel()
+	death_panel.anchor_left = 0.5
+	death_panel.anchor_right = 0.5
+	death_panel.anchor_top = 0.5
+	death_panel.anchor_bottom = 0.5
+	death_panel.offset_left = -250
+	death_panel.offset_right = 250
+	death_panel.offset_top = -125
+	death_panel.offset_bottom = 125
+	layer.add_child(death_panel)
+	var d_box := VBoxContainer.new()
+	d_box.add_theme_constant_override("separation", 10)
+	death_panel.add_child(d_box)
+	var d_head := make_label()
+	d_head.text = "You Woke in Oakhaven"
+	d_head.add_theme_font_size_override("font_size", 20)
+	d_head.add_theme_color_override("font_color", Color(0.95, 0.48, 0.44))
+	d_head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	d_box.add_child(d_head)
+	death_label = make_label()
+	death_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	death_label.custom_minimum_size = Vector2(460, 0)
+	death_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	d_box.add_child(death_label)
+	var d_ok := make_button("Rise Again  (Enter)")
+	d_ok.pressed.connect(func() -> void:
+		death_panel.hide()
+		_sync_chrome())
+	d_box.add_child(d_ok)
+	death_panel.hide()
+
 	# Dialogue panel, bottom-centre.
 	dialogue_panel = make_panel()
 	dialogue_panel.anchor_left = 0.5
 	dialogue_panel.anchor_right = 0.5
 	dialogue_panel.anchor_top = 1.0
 	dialogue_panel.anchor_bottom = 1.0
-	dialogue_panel.offset_left = -300
-	dialogue_panel.offset_right = 300
-	dialogue_panel.offset_top = -196
+	dialogue_panel.offset_left = -330
+	dialogue_panel.offset_right = 330
+	dialogue_panel.offset_top = -220
 	dialogue_panel.offset_bottom = -92
 	dialogue_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN # long choices grow up, never under the hotbar
 	layer.add_child(dialogue_panel)
 	var dlg_box := VBoxContainer.new()
+	dlg_box.add_theme_constant_override("separation", 6)
 	dialogue_panel.add_child(dlg_box)
+	var dlg_head := HBoxContainer.new()
+	dlg_head.add_theme_constant_override("separation", 12)
+	dlg_box.add_child(dlg_head)
+	dialogue_portrait = TextureRect.new()
+	dialogue_portrait.custom_minimum_size = Vector2(88, 88)
+	dialogue_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	dialogue_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	dialogue_portrait.visible = false
+	dlg_head.add_child(dialogue_portrait)
+	var dlg_text_col := VBoxContainer.new()
+	dlg_text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dlg_text_col.add_theme_constant_override("separation", 4)
+	dlg_head.add_child(dlg_text_col)
+	dialogue_speaker_label = make_label()
+	dialogue_speaker_label.add_theme_font_size_override("font_size", 17)
+	dialogue_speaker_label.add_theme_color_override("font_color", UI_GOLD)
+	dlg_text_col.add_child(dialogue_speaker_label)
 	dialogue_label = make_label()
 	dialogue_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	dialogue_label.custom_minimum_size = Vector2(560, 0)
-	dlg_box.add_child(dialogue_label)
+	dialogue_label.custom_minimum_size = Vector2(480, 0)
+	dlg_text_col.add_child(dialogue_label)
 	dialogue_choices = VBoxContainer.new()
 	dlg_box.add_child(dialogue_choices)
-	var dlg_close := make_button("Close")
+	var dlg_close := make_button("Close  (Esc)")
 	dlg_close.pressed.connect(_on_dialogue_close)
 	dlg_box.add_child(dlg_close)
 	dialogue_panel.hide()
@@ -2781,12 +2992,60 @@ func _sync_chrome() -> void:
 		log_panel.visible = on
 	if hotbar_panel != null:
 		hotbar_panel.visible = on
+	if action_bar_panel != null:
+		action_bar_panel.visible = on
+	if minimap_panel != null:
+		minimap_panel.visible = on and minimap_enabled
+	if prompt_pill_panel != null and not on:
+		prompt_pill_panel.visible = false
 	if quest_panel == null:
 		return
 	if on and quest_box.get_child_count() > 0:
 		quest_panel.show()
 	else:
 		quest_panel.hide()
+
+
+func update_prompt_pill() -> void:
+	if prompt_pill_panel == null or prompt_pill_label == null:
+		return
+	if title_screen != null or modal_open() or state.is_empty():
+		prompt_pill_panel.hide()
+		return
+	if is_aiming():
+		var armed := str(state.get("armedSkill", "")).replace("_", " ").capitalize()
+		prompt_pill_label.text = "Aiming %s — [Tab] Cycle · [WASD] Move · [F / Click] Cast · [Esc] Cancel" % armed
+		prompt_pill_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.45))
+		prompt_pill_panel.show()
+		return
+	var hint_v: Variant = state.get("interactHint")
+	if hint_v is String and (hint_v as String) != "":
+		prompt_pill_label.text = "[F] " + (hint_v as String)
+		prompt_pill_label.add_theme_color_override("font_color", UI_GOLD)
+		prompt_pill_panel.show()
+		return
+	prompt_pill_panel.hide()
+
+
+func _show_death_summary() -> void:
+	if death_panel == null or death_label == null:
+		return
+	var d_v: Variant = state.get("lastDeath")
+	var zone_name := "the dungeon"
+	var dropped: Array = []
+	if d_v is Dictionary:
+		var d: Dictionary = d_v
+		zone_name = str(d.get("zoneName", "the dungeon"))
+		dropped = d.get("dropped", []) as Array
+	var body := "You fell in %s and woke back in Oakhaven.\n\nYour gear, gold, XP, and rebuilt town endure." % zone_name
+	if not dropped.is_empty():
+		var names: PackedStringArray = []
+		for n_v: Variant in dropped:
+			names.append(str(n_v))
+		body += "\n\nUnbanked town items dropped where you fell:\n• " + "\n• ".join(names) + "\nReturn to %s to reclaim them." % zone_name
+	death_label.text = body
+	death_panel.show()
+	_sync_chrome()
 
 
 ## Brass square on the tile under the mouse, and a card when that tile
@@ -2917,6 +3176,12 @@ func update_hud() -> void:
 			companion_text.text = "%s reforms in %d" % [str(comp.get("name", "Companion")), cd]
 	if _as_bool(zone.get("isTown", false)) and str(zone["id"]) == "oakhaven":
 		lines.append(_town_line())
+	var carried: Array = state.get("carriedTownTags", []) as Array
+	if not carried.is_empty():
+		var tags: PackedStringArray = []
+		for t_v: Variant in carried:
+			tags.append(str(t_v).replace("_", " ").capitalize())
+		lines.append("⚠ Unbanked: %s (return alive!)" % ", ".join(tags))
 	var points: PackedStringArray = []
 	if _as_int(pl.get("skillPoints", 0)) > 0:
 		points.append("%d skill (K)" % _as_int(pl.get("skillPoints", 0)))
@@ -2984,8 +3249,20 @@ func text_bar(cur: int, maxv: int, width: int = 14) -> String:
 
 func update_log() -> void:
 	var lines: PackedStringArray = []
-	for l: Variant in (state.get("log", []) as Array):
-		lines.append(str(l))
+	for l_v: Variant in (state.get("log", []) as Array):
+		var raw := str(l_v)
+		var esc := raw.replace("[", "[lb]")
+		var low := raw.to_lower()
+		var col := "#f5e8cc"
+		if "critical" in low or "healed" in low or "drank " in low or "population " in low or "oakhaven stirs" in low:
+			col = "#7ae08c"
+		elif "hits you" in low or "strikes you" in low or "fell" in low or "trap" in low or "burst" in low or "burns" in low or "bleeds" in low or "poison" in low or "sealed while" in low:
+			col = "#f26b6b"
+		elif "picked up" in low or "gold" in low or "level" in low or "banked" in low or "quest" in low or "bought" in low or "tempered" in low:
+			col = "#f2c96b"
+		elif "lance" in low or "nova" in low or "waystone" in low or "stele" in low or "arcane" in low or "shadowstep" in low:
+			col = "#7cc4ff"
+		lines.append("[color=%s]%s[/color]" % [col, esc])
 	log_label.text = "\n".join(lines)
 	# The panel tracks the text. One welcome line stays short; a full
 	# eight-line fight still fits, wrapped lines included.
@@ -3082,12 +3359,31 @@ func render_dialogue() -> void:
 	var title := _as_text(node.get("title"))
 	if title != "":
 		head += " — " + title
-	dialogue_label.text = "%s\n%s" % [head, _as_text(node.get("text"))]
+	dialogue_speaker_label.text = head
+	dialogue_label.text = _as_text(node.get("text"))
+	var npc_id := _as_text(node.get("npcId"))
+	var port_path := str(PORTRAITS.get(npc_id, ""))
+	if port_path != "" and ResourceLoader.exists(port_path):
+		dialogue_portrait.texture = load(port_path) as Texture2D
+		dialogue_portrait.show()
+	else:
+		dialogue_portrait.hide()
 	clear_children(dialogue_choices)
+	_dialogue_choice_ids.clear()
+	var c_idx := 0
 	for c_var: Variant in (node.get("choices", []) as Array):
 		var choice: Dictionary = c_var as Dictionary
-		var b := make_button(str(choice.get("label", "...")))
-		b.pressed.connect(_on_dialogue_choice.bind(str(choice.get("id", ""))))
+		c_idx += 1
+		var cid := str(choice.get("id", ""))
+		_dialogue_choice_ids.append(cid)
+		var lbl := "[%d] %s" % [c_idx, str(choice.get("label", "..."))]
+		var chk_v: Variant = choice.get("check")
+		if chk_v is Dictionary:
+			var chk: Dictionary = chk_v
+			var ok := _as_bool(chk.get("met", false))
+			lbl += "  [%s %d %s]" % [str(chk.get("attr", "")), _as_int(chk.get("min", 0)), "✓" if ok else "✗"]
+		var b := make_button(lbl)
+		b.pressed.connect(_on_dialogue_choice.bind(cid))
 		dialogue_choices.add_child(b)
 	dialogue_panel.show()
 	UiKit.focus_first(dialogue_choices)
@@ -3127,11 +3423,19 @@ func render_prompt() -> void:
 		return
 	var p: Dictionary = parsed
 	prompt_open = true
-	dialogue_label.text = "%s — %s\n%s" % [_as_text(p.get("title")), _as_text(p.get("subtitle")), _as_text(p.get("body"))]
+	dialogue_portrait.hide()
+	var p_sub := _as_text(p.get("subtitle"))
+	dialogue_speaker_label.text = _as_text(p.get("title")) + (" — " + p_sub if p_sub != "" else "")
+	dialogue_label.text = _as_text(p.get("body"))
 	clear_children(dialogue_choices)
+	_dialogue_choice_ids.clear()
+	var o_idx := 0
 	for o_var: Variant in (p.get("options", []) as Array):
 		var opt: Dictionary = o_var as Dictionary
-		var b := make_button(str(opt.get("label", "...")))
+		o_idx += 1
+		var oid := str(opt.get("id", ""))
+		_dialogue_choice_ids.append(oid)
+		var b := make_button("[%d] %s" % [o_idx, str(opt.get("label", "..."))])
 		b.disabled = _as_bool(opt.get("disabled", false))
 		b.pressed.connect(_on_prompt_choice.bind(str(opt.get("id", ""))))
 		dialogue_choices.add_child(b)
@@ -3164,13 +3468,25 @@ func rebuild_merchant_rows() -> void:
 	var stock: Array = parsed as Array if parsed is Array else []
 	if stock.is_empty():
 		_merchant_heading("Sold out.", 14)
+	var pack := UiKit.parse(session.pack_json())
+	var worn_by_slot := {}
+	for e_v: Variant in UiKit.as_list(pack.get("equipped")):
+		var ed := UiKit.as_dict(e_v)
+		var wi := UiKit.as_dict(ed.get("item"))
+		if not wi.is_empty():
+			worn_by_slot[str(ed.get("slot", ""))] = wi
 	for i: int in stock.size():
 		var item: Dictionary = stock[i] as Dictionary
 		var qty := _as_int(item.get("quantity", 1), 1)
 		var price := _as_int(item.get("value", 0)) * maxi(1, qty)
-		_merchant_row("%s%s (%s)" % [str(item.get("name", "?")), " ×%d" % qty if qty > 1 else "", str(item.get("rarity", ""))],
-			str(item.get("description", "")), "Buy  %dg" % price, price <= gold, _on_buy_item.bind(i))
-	var pack := UiKit.parse(session.pack_json())
+		var stat_bit := _shop_stat_summary(item, worn_by_slot)
+		var row_lbl := "%s%s (%s)%s" % [
+			str(item.get("name", "?")),
+			" ×%d" % qty if qty > 1 else "",
+			str(item.get("rarity", "")),
+			"  ·  " + stat_bit if stat_bit != "" else "",
+		]
+		_merchant_row(row_lbl, str(item.get("description", "")), "Buy  %dg" % price, price <= gold, _on_buy_item.bind(i))
 	var forge := current_merchant_id in ["torin", "blacksmith", "halda"]
 	if forge:
 		_merchant_heading("Temper gear")
@@ -3186,6 +3502,43 @@ func rebuild_merchant_rows() -> void:
 		var q := _as_int(it["quantity"], 1)
 		_merchant_row("%s%s" % [str(it["name"]), " ×%d" % q if q > 1 else ""], str(it["description"]),
 			"Sell  +%dg" % _as_int(it["sell"]), true, _merchant_act.bind("sell", str(it["id"])))
+
+
+func _shop_stat_summary(item: Dictionary, worn_by_slot: Dictionary) -> String:
+	var stats_v: Variant = item.get("stats")
+	if not (stats_v is Dictionary):
+		return ""
+	var st: Dictionary = stats_v
+	var slot := str(item.get("slot", "")).to_lower()
+	var worn_stats := {}
+	if worn_by_slot.has(slot):
+		var ws_v: Variant = (worn_by_slot[slot] as Dictionary).get("stats")
+		if ws_v is Dictionary:
+			worn_stats = ws_v as Dictionary
+	var parts: PackedStringArray = []
+	var keys: Array = [
+		["atk", "ATK"], ["def", "DEF"], ["spellPower", "SP"],
+		["maxHp", "HP"], ["maxMana", "MP"], ["critChance", "Crit"], ["dodgeChance", "Dodge"],
+	]
+	var net := 0.0
+	for pair_v: Variant in keys:
+		var pair: Array = pair_v as Array
+		var k := str(pair[0])
+		var v := _as_float(st.get(k, 0.0))
+		var wv := _as_float(worn_stats.get(k, 0.0))
+		net += v - wv
+		if absf(v) >= 0.5:
+			var delta := v - wv
+			var dtxt := ""
+			if worn_by_slot.has(slot) and absf(delta) >= 0.5:
+				dtxt = " (%s%d)" % ["+" if delta > 0.0 else "", int(roundf(delta))]
+			parts.append("%s +%d%s" % [str(pair[1]), int(roundf(v)), dtxt])
+	if parts.is_empty():
+		return ""
+	var out := " ".join(parts)
+	if worn_by_slot.has(slot) and net > 0.5:
+		out += " ▲"
+	return out
 
 
 func _temper_row(it: Dictionary, gold: int) -> void:
@@ -3649,9 +4002,12 @@ func make_tile_marker(color: Color, height: float) -> MeshInstance3D:
 func toggle_skills_panel() -> void:
 	if skills_panel.visible:
 		skills_panel.hide()
+		_sync_chrome()
 	else:
 		rebuild_skills_panel()
 		skills_panel.show()
+		_sync_chrome()
+		UiKit.focus_first(skills_box)
 
 
 func rebuild_skills_panel() -> void:
@@ -3662,7 +4018,7 @@ func rebuild_skills_panel() -> void:
 	var data: Dictionary = parsed as Dictionary
 	var head := make_label()
 	head.add_theme_font_size_override("font_size", 17)
-	head.text = "Skills — %d point(s) to spend   (K / Esc to close)" % _as_int(data.get("skillPoints", 0))
+	head.text = "Skills — %d point(s) to spend   (assign learned actives to hotbar 1–5)" % _as_int(data.get("skillPoints", 0))
 	skills_box.add_child(head)
 	var branch := ""
 	for sk_v: Variant in (data.get("skills", []) as Array):
@@ -3674,16 +4030,25 @@ func rebuild_skills_panel() -> void:
 			bl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.45))
 			bl.text = branch.capitalize()
 			skills_box.add_child(bl)
+		var card := VBoxContainer.new()
+		card.add_theme_constant_override("separation", 3)
 		var row := HBoxContainer.new()
 		var l := make_label()
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.custom_minimum_size = Vector2(500, 0)
-		var kind := "passive" if str(sk["kind"]) == "passive" else "%d MP · cd %d" % [_as_int(sk["manaCost"]), _as_int(sk["cooldown"])]
+		l.custom_minimum_size = Vector2(460, 0)
+		var is_passive := str(sk["kind"]) == "passive"
+		var rng_n := _as_int(sk.get("range", 0))
+		var kind := "passive" if is_passive else "%d MP · cd %dt%s" % [_as_int(sk["manaCost"]), _as_int(sk["cooldown"]), " · rng %d" % rng_n if rng_n > 0 else ""]
 		var desc := str(sk["summary"])
+		if sk.get("scalingNote") != null and str(sk["scalingNote"]) != "":
+			desc += "  [" + str(sk["scalingNote"]) + "]"
 		if sk.get("next") != null:
 			desc += "\nNext: " + str(sk["next"])
-		l.text = "%s %s  (tier %d, rank %d/3, %s)\n%s" % [str(sk["glyph"]), str(sk["name"]), _as_int(sk["tier"]), _as_int(sk["rank"]), kind, desc]
+		if not _as_bool(sk.get("canLearn", false)) and sk.get("reason") != null:
+			desc += "\n(" + str(sk["reason"]) + ")"
+		var rank := _as_int(sk["rank"])
+		l.text = "%s %s  (tier %d, rank %d/3, %s)\n%s" % [str(sk["glyph"]), str(sk["name"]), _as_int(sk["tier"]), rank, kind, desc]
 		row.add_child(l)
 		var b := make_button("Learn")
 		b.disabled = not _as_bool(sk.get("canLearn", false))
@@ -3695,7 +4060,27 @@ func rebuild_skills_panel() -> void:
 				refresh()
 				rebuild_skills_panel())
 		row.add_child(b)
-		skills_box.add_child(row)
+		card.add_child(row)
+		if rank > 0 and not is_passive:
+			var hb := HBoxContainer.new()
+			hb.add_theme_constant_override("separation", 4)
+			var hl := make_label()
+			hl.add_theme_font_size_override("font_size", 12)
+			hl.add_theme_color_override("font_color", Color(0.76, 0.69, 0.56))
+			hl.text = "Hotbar:"
+			hb.add_child(hl)
+			var cur_slot := _as_int(sk.get("hotbarSlot", -1), -1) if sk.get("hotbarSlot") != null else -1
+			for slot_i: int in 5:
+				var sb := make_button("[%d]" % (slot_i + 1))
+				sb.add_theme_font_size_override("font_size", 11)
+				if cur_slot == slot_i:
+					sb.modulate = Color(1.0, 0.90, 0.45)
+				sb.pressed.connect(func() -> void:
+					_pack_result(UiKit.parse(session.pack_action("hotbar", "%s:%d" % [sid, slot_i])))
+					rebuild_skills_panel())
+				hb.add_child(sb)
+			card.add_child(hb)
+		skills_box.add_child(card)
 
 
 # ---------------------------------------------------------------------------
