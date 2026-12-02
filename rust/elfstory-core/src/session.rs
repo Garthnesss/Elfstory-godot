@@ -843,7 +843,14 @@ impl GameSession {
                         self.enter_zone(ZoneId::Thornwick, false)
                     }
                     Some(id) if id == "gate_to_cinderwatch" => {
-                        self.enter_zone(ZoneId::Cinderwatch, false)
+                        let unlocked = self.flags.discovered_zones.contains(&ZoneId::Dungeon(3))
+                            || crate::town::population_tier(&self.town) >= 2;
+                        if unlocked {
+                            self.enter_zone(ZoneId::Cinderwatch, false)
+                        } else {
+                            self.say("The Cinderwatch Ash Gate is barred to untested delvers. Reach Reliquary Floor 3 or grow Oakhaven to Tier 2.");
+                            SessionEvent::None
+                        }
                     }
                     Some(id) if id == "gate_to_highspire" => {
                         if self.flags.citadel_access {
@@ -1001,6 +1008,13 @@ impl GameSession {
             crate::combat::apply_status(&mut self.player.statuses, StatusKind::Shielded, 4, 4);
             self.say("Arcane Ward shimmers around you (+4 DEF, 4t).");
         }
+        if !self.in_town()
+            && self.town.blacksmith_complete
+            && self.town.blacksmith_lot == Some(BlacksmithLot::WestGate)
+        {
+            crate::combat::apply_status(&mut self.player.statuses, StatusKind::Shielded, 8, 3);
+            self.say("West Gate forge ward steadies your gear (+3 DEF, 8t).");
+        }
         self.refresh_visibility();
         self.say(&format!("You enter {}.", self.zone().name));
         SessionEvent::ZoneChanged(id)
@@ -1087,13 +1101,38 @@ impl GameSession {
         self.player.y = spawn.y;
         self.place_companion_on_entry(true);
         self.settle_town();
+        let d = self.derived();
+        self.player.max_hp = d.max_hp;
+        self.player.hp = d.max_hp;
+        self.player.max_mana = d.max_mana;
+        self.player.mana = d.max_mana;
+        self.player.statuses.clear();
+        // Mira tops off Crimson Draughts up to 2 on every alive return so
+        // players never hit an unwinnable finite-potion dead end.
+        let cur_pots: i32 = self
+            .player
+            .inventory
+            .iter()
+            .filter(|i| i.consumable_kind == Some(ConsumableKind::HealPotion))
+            .map(|i| i.quantity.unwrap_or(1))
+            .sum();
+        if cur_pots < 2 {
+            let need = 2 - cur_pots;
+            let refill = crate::loot::create_consumable(
+                &mut self.id_gen,
+                ConsumableKind::HealPotion,
+                need,
+            );
+            self.add_item_to_player(refill);
+            self.say(&format!(
+                "Mira tops off your pack with +{need} Crimson Draught{} at the apothecary.",
+                if need == 1 { "" } else { "s" }
+            ));
+        }
         if next_tier > prev_tier {
-            let d = self.derived();
-            self.player.max_hp = d.max_hp;
-            self.player.max_mana = d.max_mana;
             self.fx("town_tier_up", spawn.x, spawn.y);
         }
-        self.say("You return to Oakhaven.");
+        self.say("You return to Oakhaven, restored and ready.");
         SessionEvent::ZoneChanged(ZoneId::Oakhaven)
     }
 
@@ -1118,9 +1157,15 @@ impl GameSession {
             }
             self.say("Your unbanked town finds slip from your pack where you fell.");
         }
+        let gold_toll = ((self.player.gold as f64) * 0.15).floor() as i32;
+        if gold_toll > 0 {
+            self.player.gold = (self.player.gold - gold_toll).max(0);
+            self.say(&format!("Lost {gold_toll} gold in the fall."));
+        }
         self.last_death = Some(json!({
             "zoneName": fell_zone,
             "dropped": dropped_names,
+            "goldLost": gold_toll,
         }));
         self.delve_progress = 0;
         self.kills_this_delve = 0;
@@ -1398,7 +1443,13 @@ impl GameSession {
         let stock = self.merchant_stock(merchant_id);
         let item = stock.get(index).cloned().ok_or("No such item.")?;
         let qty = item.quantity.unwrap_or(1).max(1);
-        let total_cost = item.value * qty;
+        let mut total_cost = item.value * qty;
+        if self.current == ZoneId::Oakhaven
+            && self.town.blacksmith_complete
+            && self.town.blacksmith_lot == Some(BlacksmithLot::Market)
+        {
+            total_cost = ((total_cost as f64) * 0.85).round().max(1.0) as i32;
+        }
         if self.player.gold < total_cost {
             return Err("Not enough gold.".into());
         }

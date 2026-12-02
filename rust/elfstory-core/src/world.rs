@@ -448,9 +448,9 @@ fn create_enemy_base(archetype: EnemyArchetype, x: i32, y: i32, depth: i32, seq:
         EnemyArchetype::GraveHusk => base_enemy(seq, archetype, "Grave Husk", "h", "#D97706", x, y, s(66.0), s(12.0), 3 + half, s(30.0), s(13.0), false, false, "Desiccated barrow-guard. Deathless: the first killing blow leaves it standing."),
         EnemyArchetype::SporeHulk => base_enemy(seq, archetype, "Spore Hulk", "H", "#84CC16", x, y, s(130.0), s(13.0), 4 + half, s(55.0), s(26.0), true, false, "Siege-sized bloom-mother. Bursts in a spore cloud when slain — kill it at range."),
         EnemyArchetype::RimeRevenant => base_enemy(seq, archetype, "Rime Revenant", "R", "#7DD3FC", x, y, s(56.0), s(12.0), 2 + half, s(40.0), s(21.0), true, false, "Frostpeak dead that refused the thaw. Its Rime Bolts Chill their target."),
-        EnemyArchetype::BossBoneCantor => base_enemy(seq, archetype, "Vaelen, Bone Cantor", "B", "#F472B6", x, y, 620, 30, 5, 180, 65, false, true, "Lord of the Sunken Reliquary. Resonates with sorrowful dirges."),
-        EnemyArchetype::BossAshenInquisitor => base_enemy(seq, archetype, "Inquisitor Serath", "I", "#FB923C", x, y, 1250, 45, 7, 280, 110, false, true, "High sentinel of the Ember Vaults wielding purifying cinder."),
-        EnemyArchetype::BossMalakor => base_enemy(seq, archetype, "Malakor, Sovereign of Cinder", "M", "#EF4444", x, y, 1750, 55, 9, 550, 250, false, true, "The undying monarch anchored to the Obsidian Sanctum."),
+        EnemyArchetype::BossBoneCantor => base_enemy(seq, archetype, "Vaelen, Bone Cantor", "B", "#F472B6", x, y, 280, 20, 5, 180, 65, false, true, "Lord of the Sunken Reliquary. Resonates with sorrowful dirges."),
+        EnemyArchetype::BossAshenInquisitor => base_enemy(seq, archetype, "Inquisitor Serath", "I", "#FB923C", x, y, 540, 32, 7, 280, 110, false, true, "High sentinel of the Ember Vaults wielding purifying cinder."),
+        EnemyArchetype::BossMalakor => base_enemy(seq, archetype, "Malakor, Sovereign of Cinder", "M", "#EF4444", x, y, 820, 40, 9, 550, 250, false, true, "The undying monarch anchored to the Obsidian Sanctum."),
     }
 }
 
@@ -2645,8 +2645,8 @@ fn side_floor_meta(branch: SideDungeonBranch, floor: i32) -> Option<SideFloorMet
                 title: "Barrow Sovereign · Side Boss",
                 arch: EnemyArchetype::DreadWraith,
                 chest_label: "Morvath’s Barrow Chest",
-                hp_tune: 2.05,
-                atk_tune: 1.38,
+                hp_tune: 0.90,
+                atk_tune: 0.90,
             }),
         }),
         (SideDungeonBranch::Mire, 1) => Some(SideFloorMeta {
@@ -2667,8 +2667,8 @@ fn side_floor_meta(branch: SideDungeonBranch, floor: i32) -> Option<SideFloorMet
                 title: "Broodmother of the Mire · Side Boss",
                 arch: EnemyArchetype::BlightWeaver,
                 chest_label: "Mycelial Relic Chest",
-                hp_tune: 2.05,
-                atk_tune: 1.32,
+                hp_tune: 1.20,
+                atk_tune: 1.00,
             }),
         }),
         (SideDungeonBranch::Frost, 1) => Some(SideFloorMeta {
@@ -2696,8 +2696,8 @@ fn side_floor_meta(branch: SideDungeonBranch, floor: i32) -> Option<SideFloorMet
                 title: "Lord of the Caldera · Side Boss",
                 arch: EnemyArchetype::ObsidianWarden,
                 chest_label: "Caldera Relic Hoard",
-                hp_tune: 1.0,
-                atk_tune: 0.78,
+                hp_tune: 0.65,
+                atk_tune: 0.72,
             }),
         }),
         _ => None,
@@ -3248,7 +3248,7 @@ mod tests {
             0,
             3,
         );
-        assert_eq!((vaelen.max_hp, vaelen.atk), (620, 30));
+        assert_eq!((vaelen.max_hp, vaelen.atk), (280, 20));
         assert_eq!(vaelen.xp_reward, 81);
         assert_eq!(vaelen.is_boss, Some(true));
     }

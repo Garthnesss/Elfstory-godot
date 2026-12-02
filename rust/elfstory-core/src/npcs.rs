@@ -22,11 +22,9 @@ use crate::rng::Rng;
 use crate::town::{TownState, TownSupplyTag};
 use crate::types::{
     AttributeKey, ConsumableKind, DialogueAction, DialogueChoice, DialogueCondition, DialogueNode,
-    DialogueSkillCheck, Item, ItemRarity, ItemSlot, NpcDef, PortraitLine,
-    QuestProgress, QuestStatus,
+    DialogueSkillCheck, Item, ItemAffixId, ItemCategory, ItemRarity, ItemSlot, ItemStats, NpcDef,
+    PortraitLine, QuestProgress, QuestStatus,
 };
-#[cfg(test)]
-use crate::types::ItemCategory;
 use std::collections::HashMap;
 
 // ---------------------------------------------------------------------------
@@ -2072,19 +2070,33 @@ pub fn create_merchant_stock(
             create_consumable(gen, ConsumableKind::ManaPotion, 2),
         ],
         "blacksmith" => {
-            // ElfStory Reborn Phase 0/1: the REBUILT Blacksmith's own stock.
-            // This merchant only exists once the town project completes
-            // (the session gates it on town state). Headline item is
-            // town-gated: the Oakhaven-Forged Blade cannot be bought
-            // anywhere else. Side-dungeon town supplies unlock signature
-            // gear here as well.
-            let blade = proc(gen, rng, 3, ItemSlot::Weapon, ItemRarity::Rare);
+            // ElfStory Reborn: hand-crafted deterministic signature gear so
+            // rebuilding Torin's forge and banking regional supplies never
+            // rolls a mismatched staff/robe.
             let mut stock = vec![
                 Item {
+                    id: gen.next_id(),
                     name: "Oakhaven-Forged Blade".to_string(),
+                    category: ItemCategory::Equipment,
+                    slot: Some(ItemSlot::Weapon),
+                    consumable_kind: None,
+                    rarity: ItemRarity::Rare,
+                    glyph: "⚔".to_string(),
                     level_req: 1,
+                    upgrade_level: 0,
+                    stats: ItemStats {
+                        atk: Some(10),
+                        crit_chance: Some(6.0),
+                        max_hp: Some(10),
+                        ..Default::default()
+                    },
+                    affix: None,
+                    affix_label: None,
+                    set_id: None,
+                    value: 62,
                     description: "Forged in Torin’s rebuilt smithy from Reliquary steel. Sold only by the rebuilt Blacksmith — Oakhaven made this, and Oakhaven keeps the good stuff.".to_string(),
-                    ..blade
+                    quantity: None,
+                    quest_tag: None,
                 },
                 proc(gen, rng, 2, ItemSlot::Armor, ItemRarity::Uncommon),
                 create_consumable(gen, ConsumableKind::HealPotion, 3),
@@ -2093,27 +2105,82 @@ pub fn create_merchant_stock(
             let supplies: &[TownSupplyTag] =
                 town.map(|t| t.supplies_found.as_slice()).unwrap_or(&[]);
             if supplies.contains(&TownSupplyTag::BarrowIron) {
-                let hauberk = proc(gen, rng, 3, ItemSlot::Armor, ItemRarity::Rare);
                 stock.push(Item {
+                    id: gen.next_id(),
                     name: "Barrow-Iron Hauberk".to_string(),
+                    category: ItemCategory::Equipment,
+                    slot: Some(ItemSlot::Armor),
+                    consumable_kind: None,
+                    rarity: ItemRarity::Rare,
+                    glyph: "⛨".to_string(),
+                    level_req: 2,
+                    upgrade_level: 0,
+                    stats: ItemStats {
+                        def: Some(6),
+                        max_hp: Some(22),
+                        thorns: Some(4),
+                        ..Default::default()
+                    },
+                    affix: None,
+                    affix_label: None,
+                    set_id: None,
+                    value: 68,
                     description: "Forged from Whispering Barrow Iron brought back to Oakhaven. Heavy grave-tempered rings shrug off crypt steel.".to_string(),
-                    ..hauberk
+                    quantity: None,
+                    quest_tag: None,
                 });
             }
             if supplies.contains(&TownSupplyTag::MireTimber) {
-                let bow = proc(gen, rng, 3, ItemSlot::Weapon, ItemRarity::Rare);
                 stock.push(Item {
+                    id: gen.next_id(),
                     name: "Mire-Timber Greatbow".to_string(),
+                    category: ItemCategory::Equipment,
+                    slot: Some(ItemSlot::Weapon),
+                    consumable_kind: None,
+                    rarity: ItemRarity::Rare,
+                    glyph: "➶".to_string(),
+                    level_req: 3,
+                    upgrade_level: 0,
+                    stats: ItemStats {
+                        atk: Some(12),
+                        crit_chance: Some(10.0),
+                        dodge_chance: Some(5.0),
+                        ..Default::default()
+                    },
+                    affix: Some(ItemAffixId::FirstStrike),
+                    affix_label: Some("First Strike (+35% opener)".to_string()),
+                    set_id: None,
+                    value: 74,
                     description: "Bent from Thornwick Ironwood Timber banked in Oakhaven. Rot-proof heartwood hums with bog tension.".to_string(),
-                    ..bow
+                    quantity: None,
+                    quest_tag: None,
                 });
             }
             if supplies.contains(&TownSupplyTag::FrostCoal) {
-                let helm = proc(gen, rng, 4, ItemSlot::Helm, ItemRarity::Epic);
                 stock.push(Item {
+                    id: gen.next_id(),
                     name: "Frost-Quenched Greathelm".to_string(),
+                    category: ItemCategory::Equipment,
+                    slot: Some(ItemSlot::Helm),
+                    consumable_kind: None,
+                    rarity: ItemRarity::Epic,
+                    glyph: "♛".to_string(),
+                    level_req: 4,
+                    upgrade_level: 0,
+                    stats: ItemStats {
+                        def: Some(6),
+                        max_hp: Some(18),
+                        max_mana: Some(12),
+                        spell_power: Some(5),
+                        ..Default::default()
+                    },
+                    affix: Some(ItemAffixId::ArcaneWard),
+                    affix_label: Some("Arcane Ward (+4 DEF on floor entry)".to_string()),
+                    set_id: None,
+                    value: 88,
                     description: "Smelted over Frostpeak White-Coal in Torin’s rebuilt hearth. Cold enough to turn cinder sparks aside.".to_string(),
-                    ..helm
+                    quantity: None,
+                    quest_tag: None,
                 });
             }
             stock

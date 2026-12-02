@@ -96,6 +96,38 @@ impl GameSession {
         let (px, py) = (self.player.x, self.player.y);
         let radius = self.sight_radius();
         compute_visibility(self.zone_mut(), px, py, radius);
+        // Passive trap spotting: Agility >= 3 or an active Starlight Owl spots
+        // hidden snares within 2 tiles so Vex's tip and Agility's tooltip hold.
+        let owl_up = self
+            .player
+            .companion
+            .as_ref()
+            .is_some_and(|c| c.kind == CompanionKind::StarlightOwl && c.hp > 0 && c.respawn_cooldown == 0);
+        if !self.in_town() && (self.player.attributes.agility >= 3 || owl_up) {
+            let mut spotted = 0;
+            let (w, h) = (self.zone().width, self.zone().height);
+            for dy in -2..=2 {
+                for dx in -2..=2 {
+                    let (nx, ny) = (px + dx, py + dy);
+                    if nx < 0 || ny < 0 || nx >= w || ny >= h {
+                        continue;
+                    }
+                    let t = &mut self.zone_mut().tiles[ny as usize][nx as usize];
+                    if t.visible
+                        && matches!(t.kind, TileKind::Trap | TileKind::DartTrap)
+                        && t.revealed != Some(true)
+                        && t.used != Some(true)
+                    {
+                        t.revealed = Some(true);
+                        spotted += 1;
+                    }
+                }
+            }
+            if spotted > 0 {
+                self.tile_rev += 1;
+                self.say("Keen eyes spot a hidden snare nearby!");
+            }
+        }
     }
 
     fn enemy_idx(&self, id: &str) -> Option<usize> {
@@ -163,6 +195,97 @@ impl GameSession {
         }
         if has_affix(&self.player, ItemAffixId::ManaOnKill) {
             self.player.mana = (self.player.mana + 4).min(d.max_mana);
+        }
+    }
+
+    /// Positional knockback: shove enemy 1 tile away from (from_x, from_y).
+    /// Wall slam, enemy collision, or hazard shove deal bonus damage and
+    /// cancel stale telegraphs.
+    fn shove_enemy(&mut self, idx: usize, from_x: i32, from_y: i32) {
+        if idx >= self.zone().enemies.len() || self.zone().enemies[idx].hp <= 0 {
+            return;
+        }
+        let (ex, ey, ename) = {
+            let e = &self.zone().enemies[idx];
+            (e.x, e.y, e.name.clone())
+        };
+        let dx = (ex - from_x).signum();
+        let dy = (ey - from_y).signum();
+        if dx == 0 && dy == 0 {
+            return;
+        }
+        let (nx, ny) = (ex + dx, ey + dy);
+        let (w, h, depth) = (self.zone().width, self.zone().height, self.zone().depth.max(1));
+        let blocked_wall = nx < 0
+            || ny < 0
+            || nx >= w
+            || ny >= h
+            || !self.zone().tiles[ny as usize][nx as usize].walkable;
+        if blocked_wall {
+            let slam = 6 + depth * 2;
+            self.zone_mut().enemies[idx].hp -= slam;
+            self.fx_amt("crit", ex, ey, dx, dy, slam);
+            self.say(&format!("{ename} slams into the stone wall for +{slam} dmg!"));
+            return;
+        }
+        if let Some(other) = self
+            .zone()
+            .enemies
+            .iter()
+            .position(|o| o.hp > 0 && o.x == nx && o.y == ny)
+        {
+            let crash = 5;
+            self.zone_mut().enemies[idx].hp -= crash;
+            let oname = {
+                let o = &mut self.zone_mut().enemies[other];
+                o.hp -= crash;
+                o.name.clone()
+            };
+            self.fx_amt("hit", nx, ny, dx, dy, crash);
+            self.say(&format!("{ename} crashes into {oname} (+{crash} dmg to both)!"));
+            return;
+        }
+        let occupied = (self.player.x == nx && self.player.y == ny)
+            || self.player.companion.as_ref().is_some_and(|c| c.hp > 0 && c.x == nx && c.y == ny)
+            || self.zone().npcs.iter().any(|n| n.x == nx && n.y == ny);
+        if occupied {
+            return;
+        }
+        {
+            let e = &mut self.zone_mut().enemies[idx];
+            e.x = nx;
+            e.y = ny;
+            e.intent = None;
+        }
+        let kind = self.zone().tiles[ny as usize][nx as usize].kind;
+        if matches!(
+            kind,
+            TileKind::Trap
+                | TileKind::DartTrap
+                | TileKind::SporePool
+                | TileKind::FrostVent
+                | TileKind::EmberCrust
+                | TileKind::ShockRune
+        ) {
+            let hdmg = 10 + depth * 2;
+            {
+                let e = &mut self.zone_mut().enemies[idx];
+                e.hp -= hdmg;
+                match kind {
+                    TileKind::SporePool | TileKind::DartTrap => {
+                        apply_status(&mut e.statuses, StatusKind::Poison, 3, 4);
+                    }
+                    TileKind::FrostVent => {
+                        apply_status(&mut e.statuses, StatusKind::Chilled, 2, 1);
+                    }
+                    TileKind::EmberCrust => {
+                        apply_status(&mut e.statuses, StatusKind::Burn, 2, 4);
+                    }
+                    _ => {}
+                }
+            }
+            self.fx_amt("crit", nx, ny, dx, dy, hdmg);
+            self.say(&format!("{ename} is knocked into a hazard for +{hdmg} dmg!"));
         }
     }
 
@@ -624,8 +747,8 @@ impl GameSession {
                     .position(|e| e.hp > 0 && chebyshev(e.x, e.y, tx, ty) == 1);
                 if let Some(i) = adj {
                     let mult = match rank {
-                        1 => 1.25,
-                        2 => 1.5,
+                        1 => 1.40,
+                        2 => 1.55,
                         _ => 1.75,
                     };
                     let hit = self.player_hit(i, mult, false, rank >= 2, 0.0);
@@ -663,6 +786,9 @@ impl GameSession {
                 self.damage_cue(i, hit.is_crit, true, hit.damage);
                 self.apply_echo(i, id);
                 self.apply_flexible(i);
+                if rank >= 2 {
+                    self.shove_enemy(i, px, py);
+                }
                 let adj: Vec<String> = self
                     .zone()
                     .enemies
@@ -706,6 +832,7 @@ impl GameSession {
                 self.apply_echo(i, id);
                 self.apply_flexible(i);
                 self.say(&format!("Bastion Bash stuns {name} for {total} dmg!"));
+                self.shove_enemy(i, px, py);
             }
             SkillId::VenomTip => {
                 let i = target_idx.expect("validated");
@@ -767,11 +894,10 @@ impl GameSession {
             }
             SkillId::EmberLance => {
                 let i = target_idx.expect("validated");
-                // Audit Tier 1 trim (TS comment): 1.25/1.45/1.55x + 10/13/13.
                 let (mult, base) = match rank {
-                    1 => (1.25, 10),
-                    2 => (1.45, 13),
-                    _ => (1.55, 13),
+                    1 => (1.10, 6),
+                    2 => (1.35, 10),
+                    _ => (1.50, 12),
                 };
                 let hit = self.player_hit(i, mult, true, false, 0.0);
                 let total = base + hit.damage;
@@ -1338,19 +1464,35 @@ impl GameSession {
                             "{cname} collapses! Will reform in 8 turns or upon returning to town."
                         ));
                     }
-                } else if let Some(step) = find_path_next_step(&zone_snapshot, enemy.x, enemy.y, px, py) {
-                    let occupied_by_comp = self
-                        .player
-                        .companion
-                        .as_ref()
-                        .is_some_and(|c| c.hp > 0 && c.respawn_cooldown == 0 && step.x == c.x && step.y == c.y);
-                    let blocked = (step.x == px && step.y == py)
-                        || occupied_by_comp
-                        || self.zone().enemies.iter().any(|o| o.hp > 0 && o.x == step.x && o.y == step.y);
-                    if !blocked {
-                        let e = &mut self.zone_mut().enemies[i];
-                        e.x = step.x;
-                        e.y = step.y;
+                } else {
+                    // Ranged casters hold firing distance (3..=5) with LOS instead
+                    // of blindly marching into melee.
+                    let is_ranged = matches!(
+                        enemy.archetype,
+                        EnemyArchetype::BoneAcolyte
+                            | EnemyArchetype::AshCultist
+                            | EnemyArchetype::BlightWeaver
+                            | EnemyArchetype::RimeRevenant
+                    );
+                    let hold_range = is_ranged
+                        && (3..=5).contains(&dist)
+                        && has_line_of_sight(&zone_snapshot, enemy.x, enemy.y, px, py);
+                    if !hold_range {
+                        if let Some(step) = find_path_next_step(&zone_snapshot, enemy.x, enemy.y, px, py) {
+                            let occupied_by_comp = self
+                                .player
+                                .companion
+                                .as_ref()
+                                .is_some_and(|c| c.hp > 0 && c.respawn_cooldown == 0 && step.x == c.x && step.y == c.y);
+                            let blocked = (step.x == px && step.y == py)
+                                || occupied_by_comp
+                                || self.zone().enemies.iter().any(|o| o.hp > 0 && o.x == step.x && o.y == step.y);
+                            if !blocked {
+                                let e = &mut self.zone_mut().enemies[i];
+                                e.x = step.x;
+                                e.y = step.y;
+                            }
+                        }
                     }
                 }
             }
@@ -1514,12 +1656,16 @@ mod tests {
     #[test]
     fn a_one_turn_bash_stun_skips_the_enemys_next_turn() {
         let mut s = arena(StarterClass::Vanguard);
+        // Put a wall behind (8, 7) so knockback wall-slams in place and tests
+        // both the stun skip and the next-turn melee strike.
+        s.zone_mut().tiles[7][9].walkable = false;
         give(&mut s, SkillId::ShieldBash, 1);
         let id = add_enemy(&mut s, 8, 7, 400);
         s.zone_mut().enemies[0].alerted = true;
         let hp = s.player.hp;
         s.execute_skill(SkillId::ShieldBash, 8, 7);
         assert_eq!(s.player.hp, hp, "the bashed foe loses its turn");
+        assert!(s.log.iter().any(|l| l.contains("slams into the stone wall")), "knockback triggers wall slam");
         assert!(s.log.last().unwrap().ends_with("is stunned."));
         // The stun is spent: next turn it acts again (strike or windup).
         assert!(status(enemy(&s, &id).unwrap(), StatusKind::Stunned).is_none());
@@ -1530,6 +1676,24 @@ mod tests {
             "acts after the stun: {:?}",
             &s.log[log_len..]
         );
+    }
+
+    #[test]
+    fn bash_shoves_enemy_into_hazard_and_agility_spots_traps() {
+        let mut s = arena(StarterClass::Vanguard);
+        give(&mut s, SkillId::ShieldBash, 1);
+        s.zone_mut().tiles[7][9].kind = TileKind::SporePool;
+        let id = add_enemy(&mut s, 8, 7, 200);
+        s.execute_skill(SkillId::ShieldBash, 8, 7);
+        let e = enemy(&s, &id).unwrap();
+        assert_eq!((e.x, e.y), (9, 7), "enemy shoved 1 tile onto SporePool");
+        assert!(status(e, StatusKind::Poison).is_some(), "hazard shove poisons enemy");
+
+        s.player.attributes.agility = 3;
+        s.zone_mut().tiles[7][8].kind = TileKind::Trap;
+        s.zone_mut().tiles[7][8].revealed = Some(false);
+        s.refresh_visibility();
+        assert_eq!(s.zone().tiles[7][8].revealed, Some(true), "Agility >= 3 spots nearby trap");
     }
 
     #[test]

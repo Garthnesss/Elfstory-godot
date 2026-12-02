@@ -64,19 +64,19 @@ pub const BLACKSMITH_LOTS: [TownLotDef; 3] = [
     TownLotDef {
         id: BlacksmithLot::Pondside,
         label: "Pondside Lot",
-        blurb: "Down by Oakhaven Pond, south-east of the green.",
+        blurb: "Down by Oakhaven Pond, south-east of the green. Perk: -25% Tempering cost.",
         satisfies_wish: true,
     },
     TownLotDef {
         id: BlacksmithLot::Market,
         label: "Market Green Lot",
-        blurb: "In the middle of everything, loud at all hours.",
+        blurb: "In the middle of everything, loud at all hours. Perk: -15% Oakhaven shop prices.",
         satisfies_wish: false,
     },
     TownLotDef {
         id: BlacksmithLot::WestGate,
         label: "West Gate Lot",
-        blurb: "By the Silverwood gate, first thing delvers see.",
+        blurb: "By the Silverwood gate, first thing delvers see. Perk: +3 DEF Ward (8t) on dungeon entry.",
         satisfies_wish: false,
     },
 ];
@@ -193,7 +193,7 @@ pub const POP_PER_SUPPLY: i32 = 4;
 pub const WISH_BONUS_GOLD: i32 = 75;
 
 /// Population thresholds for Town Tier (the smooth ActRaiser bar).
-pub const POP_TIER_THRESHOLDS: [i32; 3] = [20, 35, 55];
+pub const POP_TIER_THRESHOLDS: [i32; 3] = [18, 30, 44];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TownTierBonuses {
@@ -848,8 +848,8 @@ mod tests {
         assert_eq!(get_town_tier_bonuses(Some(&create_town_state())), TownTierBonuses::default());
         assert_eq!(get_town_tier_bonuses(None), TownTierBonuses::default());
 
-        // Threshold edges: 19/20, 34/35, 54/55.
-        for (pop, tier) in [(19, 0), (20, 1), (34, 1), (35, 2), (54, 2), (55, 3), (99, 3)] {
+        // Threshold edges: 17/18, 29/30, 43/44.
+        for (pop, tier) in [(17, 0), (18, 1), (29, 1), (30, 2), (43, 2), (44, 3), (99, 3)] {
             let s = TownState { population: pop, ..create_town_state() };
             assert_eq!(population_tier(&s), tier, "pop {pop}");
         }

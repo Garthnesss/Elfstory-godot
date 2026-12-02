@@ -3033,11 +3033,15 @@ func _show_death_summary() -> void:
 	var d_v: Variant = state.get("lastDeath")
 	var zone_name := "the dungeon"
 	var dropped: Array = []
+	var gold_lost := 0
 	if d_v is Dictionary:
 		var d: Dictionary = d_v
 		zone_name = str(d.get("zoneName", "the dungeon"))
 		dropped = d.get("dropped", []) as Array
-	var body := "You fell in %s and woke back in Oakhaven.\n\nYour gear, gold, XP, and rebuilt town endure." % zone_name
+		gold_lost = _as_int(d.get("goldLost", 0))
+	var body := "You fell in %s and woke back in Oakhaven.\n\nYour gear, XP, and rebuilt town endure." % zone_name
+	if gold_lost > 0:
+		body += "\nGold lost in the fall: %dg." % gold_lost
 	if not dropped.is_empty():
 		var names: PackedStringArray = []
 		for n_v: Variant in dropped:
