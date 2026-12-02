@@ -96,6 +96,7 @@ pub struct GameSession {
     delve_progress: i32,
     kills_this_delve: i32,
     seq: u32,
+    last_death: Option<Value>,
 }
 
 impl GameSession {
@@ -213,6 +214,7 @@ impl GameSession {
             delve_progress: 0,
             kills_this_delve: 0,
             seq: 1000,
+            last_death: None,
         };
         s.say("Welcome to Oakhaven Waystation. Warden Vance holds watch at the breach ahead; the Sunken Reliquary stairs descend into the pit.");
         s.refresh_visibility();
@@ -1098,8 +1100,10 @@ impl GameSession {
     /// Death: unbanked town items drop on the dungeon floor where you fell;
     /// you wake in Oakhaven. No return tick, no banking.
     pub fn wake_in_oakhaven(&mut self) -> SessionEvent {
+        let fell_zone = self.zone().name.clone();
         let split = split_unbanked_town_items(std::mem::take(&mut self.player.inventory));
         self.player.inventory = split.kept_inventory;
+        let dropped_names: Vec<String> = split.dropped_town_items.iter().map(|i| i.name.clone()).collect();
         if !split.dropped_town_items.is_empty() {
             let (px, py) = (self.player.x, self.player.y);
             let zone = self.zone_mut();
@@ -1114,6 +1118,10 @@ impl GameSession {
             }
             self.say("Your unbanked town finds slip from your pack where you fell.");
         }
+        self.last_death = Some(json!({
+            "zoneName": fell_zone,
+            "dropped": dropped_names,
+        }));
         self.delve_progress = 0;
         self.kills_this_delve = 0;
         self.current = ZoneId::Oakhaven;
@@ -1132,6 +1140,8 @@ impl GameSession {
         let d = self.derived();
         self.player.hp = d.max_hp;
         self.player.max_hp = d.max_hp;
+        self.player.mana = d.max_mana;
+        self.player.max_mana = d.max_mana;
         self.say("You wake in Oakhaven, bruised but alive. The town endures.");
         SessionEvent::PlayerDied
     }
@@ -1572,7 +1582,19 @@ impl GameSession {
             .choices
             .iter()
             .filter(|c| c.condition.as_ref().map(|k| self.condition_met(k)).unwrap_or(true))
-            .map(|c| json!({ "id": c.id, "label": c.label }))
+            .map(|c| {
+                let mut obj = json!({ "id": c.id, "label": c.label });
+                if let Some(chk) = &c.check {
+                    let cur = self.player.attributes.get(chk.attribute);
+                    obj["check"] = json!({
+                        "attr": crate::skills::attribute_meta(chk.attribute).name,
+                        "min": chk.threshold,
+                        "current": cur,
+                        "met": cur >= chk.threshold,
+                    });
+                }
+                obj
+            })
             .collect();
         let mut body = json!({
             "npcId": def.id,
@@ -2108,6 +2130,69 @@ impl GameSession {
         Value::Array(items)
     }
 
+    /// Short contextual prompt describing what pressing [F] will do right now.
+    pub fn interact_hint(&self) -> Option<String> {
+        if self.active_prompt.is_some() || self.active_dialogue.is_some() {
+            return None;
+        }
+        let (px, py) = (self.player.x, self.player.y);
+        if let Some(npc) = self
+            .zone()
+            .npcs
+            .iter()
+            .find(|n| (n.x - px).abs() <= 1 && (n.y - py).abs() <= 1)
+        {
+            return Some(format!("Talk to {}", npc.name));
+        }
+        if self.current == ZoneId::Oakhaven {
+            if let Some(lot) = crate::town_layout::lot_beside(px, py) {
+                let def = crate::town::BLACKSMITH_LOTS.iter().find(|l| l.id == lot);
+                let name = def.map_or("Forge Lot", |l| l.label);
+                if self.town.blacksmith_lot == Some(lot) && self.town.blacksmith_complete {
+                    return Some(format!("Open Torin's Forge ({name})"));
+                }
+                if self.can_complete_blacksmith() {
+                    return Some(format!("Raise Torin's Forge on {name}"));
+                }
+                if self.town.blacksmith_complete {
+                    return Some(format!("Move Torin's Forge to {name}"));
+                }
+                return Some(format!("Inspect {name}"));
+            }
+        }
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                if let Some(t) = self.tile_at(px + dx, py + dy) {
+                    if t.used == Some(true) && t.kind != TileKind::LoreTablet && t.kind != TileKind::Shrine {
+                        continue;
+                    }
+                    let label = t.label.as_deref().unwrap_or("");
+                    let verb = match t.kind {
+                        TileKind::Chest => Some("Open Chest"),
+                        TileKind::Brazier => Some("Warm at Brazier"),
+                        TileKind::Waystone => Some("Attune Waystone"),
+                        TileKind::Shrine => Some("Commune at Shrine"),
+                        TileKind::LoreTablet => Some("Read Carved Stele"),
+                        TileKind::VaultDoor => Some("Inspect Vault Seal"),
+                        TileKind::ForgottenForge => Some("Use Forgotten Forge"),
+                        TileKind::CursedAltar => Some("Inspect Blood Altar"),
+                        TileKind::HerbNode => Some("Gather Pale Nightbloom"),
+                        TileKind::ContrabandCache => Some("Search Smuggler Cache"),
+                        TileKind::WhisperingBell => Some("Inspect Whispering Bell"),
+                        TileKind::StairsDown => Some(if !label.is_empty() { label } else { "Descend Stairs" }),
+                        TileKind::StairsUp => Some(if !label.is_empty() { label } else { "Ascend Stairs" }),
+                        TileKind::GateCity => Some(if !label.is_empty() { label } else { "Travel Through Gate" }),
+                        _ => None,
+                    };
+                    if let Some(v) = verb {
+                        return Some(v.to_string());
+                    }
+                }
+            }
+        }
+        None
+    }
+
     /// `state_json` without the terrain when the caller already has this
     /// zone at this revision. Terrain is most of the snapshot and changes
     /// on a few actions in a hundred.
@@ -2237,6 +2322,8 @@ impl GameSession {
             "hotbar": self.hotbar_json(),
             "armedSkill": self.armed_skill.map(|k| k.as_str()),
             "aimedTarget": self.aimed_target,
+            "interactHint": self.interact_hint(),
+            "lastDeath": self.last_death,
             "log": self.log.iter().rev().take(8).rev().cloned().collect::<Vec<_>>(),
         })
     }

@@ -404,6 +404,7 @@ impl GameSession {
             .map(|def| {
                 let rank = skill_rank(&self.player, def.id);
                 let check = can_learn_skill(&self.player, def.id);
+                let hotbar_slot = self.player.hotbar.iter().position(|s| *s == Some(def.id));
                 serde_json::json!({
                     "id": def.id.as_str(), "name": def.name, "glyph": def.glyph,
                     "branch": def.branch.as_str(), "tier": def.tier, "kind": def.kind,
@@ -412,6 +413,10 @@ impl GameSession {
                     "current": if rank > 0 { def.rank_descriptions.get(rank as usize - 1).cloned() } else { None },
                     "canLearn": check.ok, "reason": check.reason,
                     "manaCost": def.mana_cost, "cooldown": def.cooldown,
+                    "range": effective_range(def.id, rank.max(1), def.range),
+                    "targeting": def.targeting.as_str(),
+                    "scalingNote": def.scaling_note,
+                    "hotbarSlot": hotbar_slot,
                 })
             })
             .collect();

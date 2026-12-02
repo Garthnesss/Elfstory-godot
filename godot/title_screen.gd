@@ -220,7 +220,7 @@ func _slot_card(slot: int) -> Control:
 	var active := slot == active_slot
 	var card := Button.new() # the whole card selects the slot
 	card.custom_minimum_size = Vector2(330, 84)
-	card.focus_mode = Control.FOCUS_NONE
+	card.focus_mode = Control.FOCUS_ALL
 	_style_button(card, CARD, GOLD if active else Color(1, 1, 1, 0.12), Color(0.10, 0.11, 0.15, 0.9))
 	card.pressed.connect(_select_slot.bind(slot))
 
@@ -414,7 +414,7 @@ func _choice_button(text: String) -> Button:
 	b.text = text
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.add_theme_font_size_override("font_size", 13)
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
 	return b
 
 
