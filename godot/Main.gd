@@ -483,6 +483,8 @@ func rebuild_world() -> void:
 			elif kind == "tree":
 				flat_items.append({"x": x, "y": y, "kind": "floor", "used": false})
 				trees.append(Vector2i(x, y))
+			elif uses_prop_model(kind, zid):
+				flat_items.append({"x": x, "y": y, "kind": "floor", "used": false})
 			elif kind in ["chest", "brazier", "waystone"]:
 				flat_items.append({"x": x, "y": y, "kind": "floor", "used": false})
 			elif TALL_HEIGHTS.has(kind):
@@ -555,10 +557,86 @@ const STORY_PROPS := {
 }
 var story_props: Dictionary = {} # Vector2i -> Node3D
 
+## Sculpted dungeon props (TRELLIS miniatures, docs/asset-gate/props-2026-12-01)
+## that replace the box stand-ins outside Oakhaven: kind -> [stem, height in
+## tiles, glow colour while unspent or null]. A missing .glb falls back to the box.
+const PROP_DIR := "res://assets/models/props/"
+const PROP_MODELS := {
+	"chest": ["prop_chest", 0.62, null],
+	"waystone": ["prop_waystone", 1.25, Color(0.45, 0.78, 1.0)],
+	"lore_tablet": ["prop_lore_tablet", 1.0, Color(0.45, 0.7, 1.0)],
+	"forgotten_forge": ["prop_forgotten_forge", 1.0, Color(1.0, 0.42, 0.12)],
+	"cursed_altar": ["prop_cursed_altar", 0.95, Color(0.85, 0.15, 0.3)],
+	"shrine": ["prop_shrine", 1.3, Color(0.4, 0.65, 1.0)],
+	"herb_node": ["prop_herb_node", 0.7, null],
+	"pillar": ["prop_pillar", 1.7, null],
+}
+var _prop_cache := {} # stem -> PackedScene (or null when missing)
+
+
+## True when `kind` draws as a sculpted prop in this zone.
+func uses_prop_model(kind: String, zone_id: String) -> bool:
+	return zone_id != "oakhaven" and prop_scene(kind) != null
+
+
+func prop_scene(kind: String) -> PackedScene:
+	if not PROP_MODELS.has(kind):
+		return null
+	var stem := str((PROP_MODELS[kind] as Array)[0])
+	if not _prop_cache.has(stem):
+		var path := PROP_DIR + stem + ".glb"
+		_prop_cache[stem] = load(path) if ResourceLoader.exists(path) else null
+	return _prop_cache[stem] as PackedScene
+
+
+## The sculpted prop for `kind`, standing on the tile, fitted to its height
+## and to 0.9 of a tile across. Spent props are dimmed and lose their glow.
+func make_prop_model(kind: String, spent: bool) -> Node3D:
+	var packed := prop_scene(kind)
+	if packed == null:
+		return null
+	var def: Array = PROP_MODELS[kind]
+	var root := Node3D.new()
+	var model: Node3D = packed.instantiate() as Node3D
+	var stem := str(def[0])
+	if not _aabb_cache.has(stem):
+		_aabb_cache[stem] = scene_aabb(model)
+	var aabb: AABB = _aabb_cache[stem]
+	if aabb.size.y > 0.001:
+		var s := minf(_as_float(def[1], 1.0) / aabb.size.y, 0.9 / maxf(maxf(aabb.size.x, aabb.size.z), 0.001))
+		model.scale = Vector3.ONE * s
+		var c := aabb.get_center()
+		model.position = Vector3(-c.x * s, -aabb.position.y * s, -c.z * s)
+	root.add_child(model)
+	if spent:
+		var dim := StandardMaterial3D.new()
+		dim.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		dim.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		dim.albedo_color = Color(0.0, 0.0, 0.0, 0.45)
+		_overlay_meshes(model, dim)
+	elif def[2] is Color:
+		var light := OmniLight3D.new()
+		light.light_color = def[2] as Color
+		light.light_energy = 0.9
+		light.omni_range = 2.6
+		light.position.y = _as_float(def[1], 1.0) + 0.3
+		light.distance_fade_enabled = true
+		light.distance_fade_begin = 22.0
+		root.add_child(light)
+	return root
+
+
+func _overlay_meshes(n: Node, mat: Material) -> void:
+	if n is MeshInstance3D:
+		(n as MeshInstance3D).material_overlay = mat
+	for c: Node in n.get_children():
+		_overlay_meshes(c, mat)
+
 
 func _build_story_props(zone: Dictionary) -> void:
 	story_props.clear()
 	var tiles: Array = zone["tiles"]
+	var zid := str(zone["id"])
 	var used := {}
 	for u_var: Variant in (zone.get("usedTiles", []) as Array):
 		var u: Array = u_var as Array
@@ -567,6 +645,13 @@ func _build_story_props(zone: Dictionary) -> void:
 		var row: Array = tiles[y]
 		for x: int in row.size():
 			var kind := str(row[x])
+			if uses_prop_model(kind, zid):
+				var at := Vector2i(x, y)
+				var sculpt := make_prop_model(kind, used.has(at) and kind != "lore_tablet")
+				sculpt.position = Vector3(float(x), 0.0, float(y))
+				landmarks_root.add_child(sculpt)
+				story_props[at] = sculpt
+				continue
 			if kind in ["chest", "brazier", "waystone"]:
 				var prop := WorldProps.make(kind, used.has(Vector2i(x, y)))
 				prop.position = Vector3(float(x), 0.0, float(y))
