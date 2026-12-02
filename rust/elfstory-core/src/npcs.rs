@@ -2082,6 +2082,7 @@ pub fn create_merchant_stock(
             let mut stock = vec![
                 Item {
                     name: "Oakhaven-Forged Blade".to_string(),
+                    level_req: 1,
                     description: "Forged in Torin’s rebuilt smithy from Reliquary steel. Sold only by the rebuilt Blacksmith — Oakhaven made this, and Oakhaven keeps the good stuff.".to_string(),
                     ..blade
                 },

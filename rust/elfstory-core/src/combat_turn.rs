@@ -166,18 +166,8 @@ impl GameSession {
         }
     }
 
-    // ------------------------------------------------------------ melee
-
-    /// TS attemptStep "Enemy Bump -> Basic Melee Strike".
-    pub(crate) fn melee_attack(&mut self, idx: usize) -> SessionEvent {
-        self.aimed_target = None;
-        let hit = self.player_hit(idx, 1.0, false, false, 0.0);
-        let (tx, ty, name) = {
-            let t = &mut self.zone_mut().enemies[idx];
-            t.hp -= hit.damage;
-            (t.x, t.y, t.name.clone())
-        };
-        self.player.first_strike_ready = false;
+    /// Shared physical on-hit procs (lifesteal, BleedOnCrit, ChillOnHit, Soul Siphon r3).
+    fn apply_physical_procs(&mut self, idx: usize, hit: &PlayerHitResult) {
         if hit.lifesteal_heal > 0 {
             self.heal_player(hit.lifesteal_heal);
         }
@@ -190,6 +180,21 @@ impl GameSession {
         if hit.is_crit && skill_rank(&self.player, SkillId::SiphonSoul) >= 3 {
             self.restore_mana(2);
         }
+    }
+
+    // ------------------------------------------------------------ melee
+
+    /// TS attemptStep "Enemy Bump -> Basic Melee Strike".
+    pub(crate) fn melee_attack(&mut self, idx: usize) -> SessionEvent {
+        self.aimed_target = None;
+        let hit = self.player_hit(idx, 1.0, false, false, 0.0);
+        let (tx, ty, name) = {
+            let t = &mut self.zone_mut().enemies[idx];
+            t.hp -= hit.damage;
+            (t.x, t.y, t.name.clone())
+        };
+        self.player.first_strike_ready = false;
+        self.apply_physical_procs(idx, &hit);
         let (dx, dy) = (tx - self.player.x, ty - self.player.y);
         self.fx_amt(if hit.is_crit { "crit" } else { "hit" }, tx, ty, dx, dy, hit.damage);
         if hit.is_crit {
@@ -203,6 +208,7 @@ impl GameSession {
         {
             let combo = self.player_hit(idx, 0.65, false, false, 0.0);
             self.zone_mut().enemies[idx].hp -= combo.damage;
+            self.apply_physical_procs(idx, &combo);
             let (cx, cy) = (self.zone().enemies[idx].x, self.zone().enemies[idx].y);
             self.fx_amt("hit", cx, cy, cx - self.player.x, cy - self.player.y, combo.damage);
             self.say(&format!("Flexible Combat lands a follow-up strike for {}!", combo.damage));
@@ -539,13 +545,16 @@ impl GameSession {
 
         match id {
             SkillId::IronFortress => {
-                let def_bonus = match rank {
-                    1 => 8,
-                    2 => 11,
-                    _ => 14,
+                let (def_bonus, thorns_bonus) = match rank {
+                    1 => (8, 6),
+                    2 => (11, 10),
+                    _ => (14, 15),
                 };
                 let turns = if rank == 3 { 4 } else { 3 };
-                apply_status(&mut self.player.statuses, StatusKind::Shielded, turns, def_bonus);
+                // +1 turn so the buff survives the immediate end-of-action tick
+                // and lasts the full promised number of enemy turns.
+                apply_status(&mut self.player.statuses, StatusKind::Shielded, turns + 1, def_bonus);
+                apply_status(&mut self.player.statuses, StatusKind::Thorns, turns + 1, thorns_bonus);
                 if rank >= 2 {
                     self.player
                         .statuses
@@ -554,7 +563,9 @@ impl GameSession {
                 if rank == 3 {
                     self.heal_player(12);
                 }
-                self.say(&format!("Iron Fortress raised (+{def_bonus} DEF for {turns} turns)."));
+                self.say(&format!(
+                    "Iron Fortress raised (+{def_bonus} DEF, +{thorns_bonus} Thorns for {turns} turns)."
+                ));
             }
             SkillId::FrostNova => {
                 let radius = if rank == 3 { 3 } else { 2 };
@@ -563,11 +574,15 @@ impl GameSession {
                     2 => (1.4, 14),
                     _ => (1.7, 18),
                 };
-                let ids: Vec<String> = self
-                    .zone()
+                let z = self.zone();
+                let ids: Vec<String> = z
                     .enemies
                     .iter()
-                    .filter(|e| e.hp > 0 && chebyshev(px, py, e.x, e.y) <= radius)
+                    .filter(|e| {
+                        e.hp > 0
+                            && chebyshev(px, py, e.x, e.y) <= radius
+                            && has_line_of_sight(z, px, py, e.x, e.y)
+                    })
                     .map(|e| e.id.clone())
                     .collect();
                 for eid in &ids {
@@ -593,6 +608,10 @@ impl GameSession {
             SkillId::Shadowstep => {
                 self.player.x = tx;
                 self.player.y = ty;
+                if rank >= 3 {
+                    // +1 so the 1t Dodge surge survives the immediate end-of-action tick.
+                    apply_status(&mut self.player.statuses, StatusKind::DodgeSurge, 2, 25);
+                }
                 let adj = self
                     .zone()
                     .enemies
@@ -610,9 +629,7 @@ impl GameSession {
                         e.hp -= hit.damage;
                         e.name.clone()
                     };
-                    if hit.lifesteal_heal > 0 {
-                        self.heal_player(hit.lifesteal_heal);
-                    }
+                    self.apply_physical_procs(i, &hit);
                     self.damage_cue(i, hit.is_crit, true, hit.damage);
                     self.apply_echo(i, id);
                     self.apply_flexible(i);
@@ -637,6 +654,7 @@ impl GameSession {
                     }
                     (e.id.clone(), e.name.clone())
                 };
+                self.apply_physical_procs(i, &hit);
                 self.damage_cue(i, hit.is_crit, true, hit.damage);
                 self.apply_echo(i, id);
                 self.apply_flexible(i);
@@ -651,6 +669,7 @@ impl GameSession {
                     let Some(j) = self.enemy_idx(&eid) else { continue };
                     let sp = self.player_hit(j, splash * carry, false, false, 0.0);
                     self.zone_mut().enemies[j].hp -= sp.damage;
+                    self.apply_physical_procs(j, &sp);
                     self.damage_cue(j, false, false, sp.damage);
                 }
                 self.say(&format!("Sundering Cleave strikes {name} for {}!", hit.damage));
@@ -673,9 +692,10 @@ impl GameSession {
                     e.intent = None;
                     e.name.clone()
                 };
+                self.apply_physical_procs(i, &base);
                 if rank >= 2 {
                     let (turns, pot) = if rank == 3 { (3, 6) } else { (2, 4) };
-                    apply_status(&mut self.player.statuses, StatusKind::Shielded, turns, pot);
+                    apply_status(&mut self.player.statuses, StatusKind::Shielded, turns + 1, pot);
                 }
                 self.damage_cue(i, base.is_crit, true, total);
                 self.apply_echo(i, id);
@@ -706,6 +726,7 @@ impl GameSession {
                     }
                     e.name.clone()
                 };
+                self.apply_physical_procs(i, &hit);
                 self.damage_cue(i, hit.is_crit, false, total);
                 self.apply_echo(i, id);
                 self.apply_flexible(i);
@@ -730,6 +751,7 @@ impl GameSession {
                     e.hp -= hit.damage;
                     e.name.clone()
                 };
+                self.apply_physical_procs(i, &hit);
                 self.damage_cue(i, hit.is_crit, false, hit.damage);
                 self.apply_echo(i, id);
                 self.apply_flexible(i);
@@ -890,19 +912,23 @@ impl GameSession {
             _ => {}
         }
 
-        let adj_id = self
-            .zone()
+        let attack_range = if comp.kind == CompanionKind::StarlightOwl { 3 } else { 1 };
+        let z = self.zone();
+        let target_id = z
             .enemies
             .iter()
             .filter(|e| {
+                let d = chebyshev(comp.x, comp.y, e.x, e.y);
                 e.hp > 0
                     && e.pacified != Some(true)
-                    && chebyshev(comp.x, comp.y, e.x, e.y) == 1
+                    && d >= 1
+                    && d <= attack_range
+                    && (attack_range == 1 || has_line_of_sight(z, comp.x, comp.y, e.x, e.y))
             })
-            .min_by_key(|e| e.hp)
+            .min_by_key(|e| (chebyshev(comp.x, comp.y, e.x, e.y), e.hp))
             .map(|e| e.id.clone());
 
-        if let Some(eid) = adj_id {
+        if let Some(eid) = target_id {
             if let Some(idx) = self.enemy_idx(&eid) {
                 let (t_def, t_name, tx, ty) = {
                     let e = &self.zone().enemies[idx];
@@ -923,9 +949,11 @@ impl GameSession {
                 let final_dmg = 2.max((base_dmg as f64 * mult - t_def as f64 * 0.45).round() as i32);
                 self.zone_mut().enemies[idx].hp -= final_dmg;
                 self.fx_amt("companion_hit", tx, ty, tx - comp.x, ty - comp.y, final_dmg);
-                self.say(&format!("{} strikes {t_name} for {final_dmg} dmg!", comp.name));
                 if comp.kind == CompanionKind::StarlightOwl {
+                    self.say(&format!("{} fires an Arcane Bolt at {t_name} for {final_dmg} dmg!", comp.name));
                     self.restore_mana(1);
+                } else {
+                    self.say(&format!("{} strikes {t_name} for {final_dmg} dmg!", comp.name));
                 }
                 if self.zone().enemies[idx].hp <= 0 {
                     let ev = self.on_enemy_killed(idx);
@@ -939,17 +967,21 @@ impl GameSession {
 
         let max_leash = 6;
         let z = self.zone();
-        let pursue = z
-            .enemies
-            .iter()
-            .filter(|e| {
-                e.hp > 0
-                    && e.pacified != Some(true)
-                    && chebyshev(px, py, e.x, e.y) <= max_leash
-                    && (z.tiles[e.y as usize][e.x as usize].visible || e.alerted)
-            })
-            .min_by_key(|e| chebyshev(comp.x, comp.y, e.x, e.y))
-            .map(|e| Pos::new(e.x, e.y));
+        // Starlight Owl stays beside the player instead of diving into melee.
+        let pursue = if comp.kind == CompanionKind::StarlightOwl {
+            None
+        } else {
+            z.enemies
+                .iter()
+                .filter(|e| {
+                    e.hp > 0
+                        && e.pacified != Some(true)
+                        && chebyshev(px, py, e.x, e.y) <= max_leash
+                        && (z.tiles[e.y as usize][e.x as usize].visible || e.alerted)
+                })
+                .min_by_key(|e| chebyshev(comp.x, comp.y, e.x, e.y))
+                .map(|e| Pos::new(e.x, e.y))
+        };
 
         let goal = if let Some(target) = pursue {
             Some(target)
@@ -1469,9 +1501,9 @@ mod tests {
         s.execute_skill(SkillId::ShieldBash, 8, 7);
         assert!(s.player.hp > 0 && s.player.hp > 400, "the 999 windup never landed");
         assert!(!s.log.iter().any(|l| l.contains("Crushing Blow for")));
-        // Rank 2 shield: (2t, +4) ticked once by the enemy turn.
+        // Rank 2 shield: (2t, +4) lasts a full 2 enemy turns after casting.
         let sh = s.player.statuses.iter().find(|x| x.kind == StatusKind::Shielded).unwrap();
-        assert_eq!((sh.turns, sh.potency), (1, 4));
+        assert_eq!((sh.turns, sh.potency), (2, 4));
     }
 
     #[test]
@@ -1614,13 +1646,56 @@ mod tests {
         let mut s = arena(StarterClass::Vanguard);
         give(&mut s, SkillId::IronFortress, 1);
         let def = s.derived().def;
+        let thorns = s.derived().thorns;
         s.trigger_hotbar(0);
         let sh = s.player.statuses.iter().find(|x| x.kind == StatusKind::Shielded).unwrap();
-        assert_eq!((sh.turns, sh.potency), (2, 8));
+        assert_eq!((sh.turns, sh.potency), (3, 8));
         assert_eq!(s.derived().def, def + 8);
+        assert_eq!(s.derived().thorns, thorns + 6, "Iron Fortress grants promised thorns");
         s.wait_turn();
         s.wait_turn();
-        assert_eq!(s.derived().def, def, "ward expires");
+        s.wait_turn();
+        assert_eq!(s.derived().def, def, "ward expires after 3 full turns");
+        assert_eq!(s.derived().thorns, thorns, "thorns expire with ward");
+    }
+
+    #[test]
+    fn shadowstep_r3_grants_dodge_surge_and_starlight_owl_fires_at_range() {
+        let mut s = arena(StarterClass::Shadowcraft);
+        give(&mut s, SkillId::Shadowstep, 3);
+        let base_dodge = s.derived().dodge_chance;
+        s.execute_skill(SkillId::Shadowstep, 9, 7);
+        assert!(
+            s.derived().dodge_chance > base_dodge,
+            "Shadowstep rank 3 grants 1t Dodge surge"
+        );
+
+        let mut owl_s = arena(StarterClass::Runecaster);
+        owl_s.player.companion = Some(make_companion(CompanionKind::StarlightOwl, 7, 8, 1));
+        let id = add_enemy(&mut owl_s, 10, 7, 100);
+        let comp_start = (7, 8);
+        owl_s.wait_turn();
+        assert!(
+            enemy(&owl_s, &id).unwrap().hp < 100,
+            "Starlight Owl hits enemy at range 3 with Arcane Bolt"
+        );
+        let comp_after = owl_s.player.companion.as_ref().unwrap();
+        assert_eq!((comp_after.x, comp_after.y), comp_start, "Owl does not dive into melee");
+    }
+
+    #[test]
+    fn enemy_shielded_and_player_chilled_affect_damage() {
+        let mut s = arena(StarterClass::Vanguard);
+        let id = add_enemy(&mut s, 8, 7, 400);
+        let base = s.player_hit(0, 1.0, false, true, 0.0).damage;
+        apply_status(&mut s.zone_mut().enemies[0].statuses, StatusKind::Shielded, 3, 10);
+        let vs_shield = s.player_hit(0, 1.0, false, true, 0.0).damage;
+        assert!(vs_shield < base, "Enemy Shielded reduces incoming hit damage ({vs_shield} < {base})");
+        s.zone_mut().enemies[0].statuses.clear();
+        apply_status(&mut s.player.statuses, StatusKind::Chilled, 3, 1);
+        let while_chilled = s.player_hit(0, 1.0, false, true, 0.0).damage;
+        assert!(while_chilled < base, "Player Chilled reduces outgoing hit damage ({while_chilled} < {base})");
+        let _ = id;
     }
 
     #[test]

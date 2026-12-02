@@ -9,6 +9,8 @@ const MUTED := Color(0.74, 0.69, 0.60)
 const GOOD := Color(0.55, 0.88, 0.55)
 const BAD := Color(0.95, 0.48, 0.42)
 
+static var on_click: Callable = Callable()
+
 
 ## A centred modal: dim backdrop, panel, title row. Returns the body container.
 static func modal(root: Control, theme: Theme, panel: PanelContainer, title: String, size: Vector2, on_close: Callable) -> VBoxContainer:
@@ -64,6 +66,9 @@ static func button(text: String) -> Button:
 	focus.set_border_width_all(2)
 	focus.set_corner_radius_all(5)
 	b.add_theme_stylebox_override("focus", focus)
+	b.pressed.connect(func() -> void:
+		if on_click.is_valid():
+			on_click.call())
 	return b
 
 

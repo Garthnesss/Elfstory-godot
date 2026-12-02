@@ -413,6 +413,9 @@ pub fn calculate_player_hit(
 
     let is_crit = force_crit || roll(rng) * 100.0 < crit_chance;
     let mut dmg = raw_power as f64 * multiplier;
+    if player.statuses.iter().any(|s| s.kind == StatusKind::Chilled) {
+        dmg *= 0.80;
+    }
 
     if player.first_strike_ready && has_affix(player, ItemAffixId::FirstStrike) {
         dmg *= 1.35;
@@ -429,7 +432,13 @@ pub fn calculate_player_hit(
         dmg *= 1.65;
     }
 
-    let effective_def = (target.def as f64 * (1.0 - ignore_def_ratio)).round();
+    let shield_def: i32 = target
+        .statuses
+        .iter()
+        .filter(|s| s.kind == StatusKind::Shielded)
+        .map(|s| s.potency)
+        .sum();
+    let effective_def = ((target.def + shield_def) as f64 * (1.0 - ignore_def_ratio)).round();
     let final_damage = (dmg - effective_def * 0.6).round().max(2.0) as i32;
 
     let mut lifesteal_heal = 0;

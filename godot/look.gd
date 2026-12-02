@@ -51,7 +51,8 @@ static func sight(zone: Dictionary, x: int, y: int) -> int:
 
 
 static func blurb(zone: Dictionary, player: Dictionary, x: int, y: int) -> String:
-	if sight(zone, x, y) == 0:
+	var vis := sight(zone, x, y)
+	if vis == 0:
 		return ""
 	var enemy := _enemy_at(zone, x, y)
 	if not enemy.is_empty():
@@ -63,19 +64,45 @@ static func blurb(zone: Dictionary, player: Dictionary, x: int, y: int) -> Strin
 		if title == "":
 			return who
 		return "%s\n%s" % [who, title]
-	var comp := _companion_at(player, x, y)
-	if not comp.is_empty():
-		return "%s\n%d/%d HP" % [str(comp.get("name", "Companion")), _int(comp.get("hp", 0)), _int(comp.get("maxHp", 0))]
+	if vis == 2:
+		var comp := _companion_at(player, x, y)
+		if not comp.is_empty():
+			return "%s\n%d/%d HP" % [str(comp.get("name", "Companion")), _int(comp.get("hp", 0)), _int(comp.get("maxHp", 0))]
+	var critter := _critter_at(zone, x, y)
+	if not critter.is_empty():
+		return str(critter.get("name", "Critter"))
 	var loot := _loot_line(zone, x, y)
 	if loot != "":
 		return loot
-	var kind := _kind_at(zone, x, y)
-	var label := str(KIND_LABEL.get(kind, ""))
+	var label := _tile_label(zone, x, y)
+	if label == "":
+		var kind := _kind_at(zone, x, y)
+		label = str(KIND_LABEL.get(kind, ""))
 	if label == "":
 		return ""
 	if _used(zone, x, y):
 		return "%s (Used)" % label
 	return label
+
+
+static func _tile_label(zone: Dictionary, x: int, y: int) -> String:
+	var labels_v: Variant = zone.get("tileLabels")
+	if labels_v is Dictionary:
+		var labels: Dictionary = labels_v
+		var key := "%d,%d" % [x, y]
+		if labels.has(key):
+			return str(labels[key])
+	return ""
+
+
+static func _critter_at(zone: Dictionary, x: int, y: int) -> Dictionary:
+	for c_v: Variant in (zone.get("critters", []) as Array):
+		if not (c_v is Dictionary):
+			continue
+		var c: Dictionary = c_v
+		if _int(c.get("x", -1)) == x and _int(c.get("y", -1)) == y and _flag(c.get("visible", false)):
+			return c
+	return {}
 
 
 static func _enemy_lines(enemy: Dictionary) -> String:
@@ -84,7 +111,15 @@ static func _enemy_lines(enemy: Dictionary) -> String:
 	var hp := "%d/%d HP" % [_int(enemy.get("hp", 0)), _int(enemy.get("maxHp", 0))]
 	if _flag(enemy.get("isBoss", false)):
 		hp += " · Boss"
+	elif str(enemy.get("rankTitle", "")) != "" and str(enemy.get("rankTitle", "")) != "null":
+		hp += " · " + str(enemy.get("rankTitle", ""))
+	elif _flag(enemy.get("isElite", false)):
+		hp += " · Elite"
 	lines.append(hp)
+	var atk := _int(enemy.get("atk", 0))
+	var df := _int(enemy.get("def", 0))
+	if atk > 0 or df > 0:
+		lines.append("ATK %d · DEF %d" % [atk, df])
 	var intent_v: Variant = enemy.get("intent")
 	if intent_v is Dictionary:
 		var intent: Dictionary = intent_v

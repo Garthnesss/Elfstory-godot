@@ -87,6 +87,13 @@ impl GameSession {
         let Some(slot) = self.player.inventory[idx].slot else {
             return Err("That can't be worn.".into());
         };
+        let req = self.player.inventory[idx].level_req;
+        if req > self.player.level {
+            return Err(format!(
+                "Requires Level {req} to equip {}.",
+                self.player.inventory[idx].name
+            ));
+        }
         let item = self.player.inventory.remove(idx);
         let name = item.name.clone();
         if let Some(prev) = self.player.equipped.insert(slot.as_str().to_string(), item) {
@@ -541,6 +548,7 @@ mod tests {
     #[test]
     fn equipping_swaps_and_changes_stats_and_unequipping_reverses_it() {
         let mut s = session();
+        s.player.level = 3;
         let before = s.derived();
         let starter = s.player.equipped["weapon"].id.clone();
         let id = gear(&mut s, ItemSlot::Weapon);
@@ -557,6 +565,7 @@ mod tests {
     #[test]
     fn hp_never_exceeds_max_after_losing_gear() {
         let mut s = session();
+        s.player.level = 3;
         let id = gear(&mut s, ItemSlot::Armor);
         let i = s.pack_index(&id).unwrap();
         s.player.inventory[i].stats.max_hp = Some(40);
