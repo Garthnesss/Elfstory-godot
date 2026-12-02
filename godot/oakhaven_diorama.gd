@@ -38,6 +38,37 @@ static func tile_elevation(zone_id: String, x: int, y: int) -> float:
 	return 0.0
 
 
+## Tile under a click ray. Each tile is a flat square at `tile_elevation`.
+## The closest crossing that lands in that tile wins, so a click on the
+## sunken floor does not stick to the y = 0 plane above it. Off the map,
+## the y = 0 crossing is kept so travel can still refuse the click.
+## `roundi` matches the old flat-ground pick, including halfway tiles.
+static func click_tile(zone_id: String, width: int, height: int, origin: Vector3, dir: Vector3) -> Vector2i:
+	var best_t := INF
+	var found := false
+	var best := Vector2i.ZERO
+	if absf(dir.y) >= 0.001:
+		for y: int in height:
+			for x: int in width:
+				var elev := tile_elevation(zone_id, x, y)
+				var t := (elev - origin.y) / dir.y
+				if t <= 0.001 or t >= best_t:
+					continue
+				var hx := origin.x + dir.x * t
+				var hz := origin.z + dir.z * t
+				if roundi(hx) != x or roundi(hz) != y:
+					continue
+				best_t = t
+				best = Vector2i(x, y)
+				found = true
+	if found:
+		return best
+	if absf(dir.y) < 0.001:
+		return Vector2i(roundi(origin.x), roundi(origin.z))
+	var flat := origin + dir * (-origin.y / dir.y)
+	return Vector2i(roundi(flat.x), roundi(flat.z))
+
+
 static func build(
 	parent: Node3D,
 	tiles: Array,

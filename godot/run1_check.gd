@@ -1,5 +1,7 @@
 extends SceneTree
 
+const OakhavenDiorama := preload("res://oakhaven_diorama.gd")
+
 ## Headless bridge smoke test for Milestone 2.
 ## Run from the project root (godot/):
 ##   godot --headless --script run1_check.gd
@@ -122,8 +124,38 @@ func _initialize() -> void:
 		return
 	_cleanup_save_dir(session, save_dir)
 
+	# Click rays. The pit ray passes through floor (10, 8) and crosses y = 0
+	# over (10, 10); the flat dungeon must keep that y = 0 tile. The stair
+	# ray hits tread (13, 8) before the pit floor behind it.
+	var pit_from := Vector3(10.0, 13.5, 20.0)
+	var pit_dir := Vector3(0.0, -15.9, -12.0)
+	if not _expect_tile(OakhavenDiorama.click_tile("oakhaven", 28, 17, pit_from, pit_dir), Vector2i(10, 8), "sinkhole click"):
+		quit(1)
+		return
+	if not _expect_tile(OakhavenDiorama.click_tile("reliquary", 28, 17, pit_from, pit_dir), Vector2i(10, 10), "flat dungeon click"):
+		quit(1)
+		return
+	var stair_from := Vector3(13.0, 13.5, 18.0)
+	var stair_dir := Vector3(0.0, -14.75, -10.0)
+	if not _expect_tile(OakhavenDiorama.click_tile("oakhaven", 28, 17, stair_from, stair_dir), Vector2i(13, 8), "stair click"):
+		quit(1)
+		return
+	if not _expect_tile(OakhavenDiorama.click_tile("oakhaven", 28, 17, Vector3(40.0, 10.0, 40.0), Vector3(0.0, -1.0, 0.0)), Vector2i(40, 40), "off-map click"):
+		quit(1)
+		return
+	if not _expect_tile(OakhavenDiorama.click_tile("oakhaven", 28, 17, Vector3(7.0, 10.0, 7.0), Vector3(0.0, -1.0, 0.0)), Vector2i(7, 7), "rim click"):
+		quit(1)
+		return
+
 	print("RUN1_CHECK_OK player=(%d,%d) zone=%s" % [_as_int(p["x"]), _as_int(p["y"]), str(after_zone["id"])])
 	quit(0)
+
+
+func _expect_tile(got: Vector2i, want: Vector2i, label: String) -> bool:
+	if got == want:
+		return true
+	push_error("RUN1_CHECK_FAIL: %s landed on (%d,%d), expected (%d,%d)" % [label, got.x, got.y, want.x, want.y])
+	return false
 
 
 func _as_bool(v: Variant) -> bool:
