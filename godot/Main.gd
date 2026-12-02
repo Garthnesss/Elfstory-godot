@@ -14,6 +14,7 @@ const WATER_SHADER: Shader = preload("res://water.gdshader")
 const TILE_SHADER: Shader = preload("res://tile.gdshader")
 const Grass := preload("res://grass.gd")
 const OakhavenDiorama := preload("res://oakhaven_diorama.gd")
+const Look := preload("res://look.gd")
 ## Zones whose "floor" tiles grow meadow grass + wildflowers (grass.gd).
 const GRASS_ZONES := ["oakhaven", "overworld"]
 const MOVE_REPEAT := 0.16 # held-key step interval, seconds
@@ -161,6 +162,10 @@ var auto_goal := Vector2i.ZERO
 var pad_move := Vector2i.ZERO
 var _last_hotbar := ""
 var _last_quests := ""
+var _look_armed := false
+var look_marker: MeshInstance3D
+var look_panel: PanelContainer
+var look_label: Label
 var _telegraph_pool: Array[MeshInstance3D] = []
 var _shared_res := {} # meshes and materials every actor can share
 var _aabb_cache := {} # figure stem -> AABB
@@ -199,6 +204,9 @@ func _ready() -> void:
 	aim_marker = make_tile_marker(Color(1.0, 0.85, 0.25, 0.75), 0.06)
 	aim_marker.visible = false
 	add_child(aim_marker)
+	look_marker = make_tile_marker(Color(0.86, 0.68, 0.26, 0.45), 0.04)
+	look_marker.visible = false
+	add_child(look_marker)
 	for i: int in SFX_VOICES:
 		var ap := AudioStreamPlayer.new()
 		ap.bus = &"SFX"
@@ -1168,7 +1176,9 @@ func refresh_entities() -> void:
 		var e: Dictionary = e_var as Dictionary
 		var boss := _as_bool(e.get("isBoss", false))
 		var arch := str(e.get("archetype", ""))
-		var e_pos := Vector3(_as_float(e["x"]), 0.0, _as_float(e["y"]))
+		var ex := _as_int(e["x"])
+		var ey := _as_int(e["y"])
+		var e_pos := Vector3(float(ex), OakhavenDiorama.tile_elevation(zid, ex, ey), float(ey))
 		var e_node := _sync_actor(seen, "enemy:" + str(e["id"]), e_pos, _as_int(e.get("hp", -1), -1),
 			func() -> Node3D:
 				var made := make_actor(RIM_BOSS if boss else RIM_ENEMY, 1.35 if boss else 1.0,
@@ -1214,7 +1224,9 @@ func refresh_entities() -> void:
 
 	for l_var: Variant in (zone.get("loot", []) as Array):
 		var l: Dictionary = l_var as Dictionary
-		var l_pos := Vector3(_as_float(l["x"]), 0.0, _as_float(l["y"]))
+		var lx := _as_int(l["x"])
+		var ly := _as_int(l["y"])
+		var l_pos := Vector3(float(lx), OakhavenDiorama.tile_elevation(zid, lx, ly), float(ly))
 		var l_node := _sync_actor(seen, "loot:%d,%d" % [_as_int(l["x"]), _as_int(l["y"])], l_pos, -1,
 			func() -> Node3D: return make_loot_box())
 		_show_actor(l_node, _as_bool(l.get("visible", true), true), l_pos)
@@ -1823,6 +1835,7 @@ func _process(delta: float) -> void:
 	update_held_movement(delta)
 	_step_auto(delta)
 	_sync_chrome()
+	_update_look()
 
 
 func _animate_town_npcs(delta: float) -> void:
@@ -1882,6 +1895,8 @@ func cam_offset() -> Vector3:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_look_armed = true
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed and title_screen == null:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -2059,8 +2074,15 @@ func _click_world(at: Vector2) -> void:
 	var dir := camera.project_ray_normal(at)
 	if absf(dir.y) < 0.001:
 		return
-	var hit := from + dir * (-from.y / dir.y)
-	var goal := Vector2i(roundi(hit.x), roundi(hit.z))
+	var zone: Dictionary = state["zone"]
+	var map_w := 0
+	var map_h := 0
+	if zone.has("tiles"):
+		var tiles: Array = zone["tiles"] as Array
+		map_h = tiles.size()
+		if map_h > 0 and tiles[0] is Array:
+			map_w = (tiles[0] as Array).size()
+	var goal := OakhavenDiorama.click_tile(str(zone["id"]), map_w, map_h, from, dir)
 	var pl: Dictionary = state["player"]
 	var d := goal - Vector2i(_as_int(pl["x"]), _as_int(pl["y"]))
 	flush_cues()
@@ -2286,6 +2308,22 @@ func build_ui() -> void:
 	quest_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quest_box.add_theme_constant_override("separation", 3)
 	quest_panel.add_child(quest_box)
+
+	# Hover card, under the quest tracker. It never takes the click.
+	look_panel = make_panel()
+	look_panel.anchor_left = 1.0
+	look_panel.anchor_right = 1.0
+	look_panel.offset_left = -280
+	look_panel.offset_right = -10
+	look_panel.offset_top = 10
+	look_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	look_panel.visible = false
+	layer.add_child(look_panel)
+	look_label = make_label()
+	look_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	look_label.custom_minimum_size.x = 250
+	look_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	look_panel.add_child(look_label)
 
 	# Dialogue panel, bottom-centre.
 	dialogue_panel = make_panel()
@@ -2630,6 +2668,58 @@ func _sync_chrome() -> void:
 		quest_panel.show()
 	else:
 		quest_panel.hide()
+
+
+## Brass square on the tile under the mouse, and a card when that tile
+## has a name. Fog and the first frames (no mouse yet) stay clear, so a
+## smoke capture does not grow a card.
+func _update_look() -> void:
+	if look_marker == null or look_panel == null:
+		return
+	if not _look_armed or title_screen != null or modal_open() or state.is_empty() or camera == null:
+		_hide_look()
+		return
+	if get_viewport().gui_get_hovered_control() != null:
+		_hide_look()
+		return
+	var at := get_viewport().get_mouse_position()
+	var from := camera.project_ray_origin(at)
+	var dir := camera.project_ray_normal(at)
+	if absf(dir.y) < 0.001:
+		_hide_look()
+		return
+	var zone: Dictionary = state["zone"]
+	var tiles: Array = zone.get("tiles", []) as Array
+	var map_h := tiles.size()
+	var map_w := 0
+	if map_h > 0 and tiles[0] is Array:
+		map_w = (tiles[0] as Array).size()
+	var zid := str(zone.get("id", ""))
+	var tile := OakhavenDiorama.click_tile(zid, map_w, map_h, from, dir)
+	if tile.x < 0 or tile.y < 0 or tile.x >= map_w or tile.y >= map_h or Look.sight(zone, tile.x, tile.y) == 0:
+		_hide_look()
+		return
+	look_marker.position = Vector3(float(tile.x), OakhavenDiorama.tile_elevation(zid, tile.x, tile.y) + 0.04, float(tile.y))
+	look_marker.visible = true
+	var text := Look.blurb(zone, state.get("player", {}) as Dictionary, tile.x, tile.y)
+	if text == "":
+		look_panel.hide()
+		return
+	look_label.text = text
+	var top := 10.0
+	if quest_panel != null and quest_panel.visible:
+		top = quest_panel.offset_bottom + 8.0
+	look_panel.offset_top = top
+	var lines := text.split("\n")
+	look_panel.offset_bottom = top + 16.0 + float(lines.size()) * 22.0
+	look_panel.show()
+
+
+func _hide_look() -> void:
+	if look_marker != null:
+		look_marker.visible = false
+	if look_panel != null:
+		look_panel.hide()
 
 
 func make_panel() -> PanelContainer:
@@ -3371,13 +3461,16 @@ func update_hotbar() -> void:
 ## Aim cursor on the aimed tile; red tiles where telegraphed enemy attacks
 ## will land next turn.
 func update_combat_overlays() -> void:
+	var zone: Dictionary = state["zone"]
+	var zid := str(zone["id"])
 	var aim_var: Variant = state.get("aimedTarget")
 	aim_marker.visible = is_aiming() and aim_var is Dictionary
 	if aim_marker.visible:
 		var aim: Dictionary = aim_var as Dictionary
-		aim_marker.position = Vector3(_as_float(aim["x"]), 0.04, _as_float(aim["y"]))
+		var ax := _as_int(aim["x"])
+		var ay := _as_int(aim["y"])
+		aim_marker.position = Vector3(float(ax), OakhavenDiorama.tile_elevation(zid, ax, ay) + 0.04, float(ay))
 	var used_marks := 0
-	var zone: Dictionary = state["zone"]
 	for e_var: Variant in (zone.get("enemies", []) as Array):
 		var e: Dictionary = e_var as Dictionary
 		if not _as_bool(e.get("visible", true), true):
@@ -3394,7 +3487,9 @@ func update_combat_overlays() -> void:
 				_telegraph_pool.append(made)
 			var m := _telegraph_pool[used_marks]
 			used_marks += 1
-			m.position = Vector3(_as_float(t["x"]), 0.02, _as_float(t["y"]))
+			var tx := _as_int(t["x"])
+			var ty := _as_int(t["y"])
+			m.position = Vector3(float(tx), OakhavenDiorama.tile_elevation(zid, tx, ty) + 0.02, float(ty))
 			m.show()
 	for i: int in range(used_marks, _telegraph_pool.size()):
 		_telegraph_pool[i].hide()

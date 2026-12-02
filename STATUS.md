@@ -10,6 +10,7 @@ An AI may write PLANNED or UNPLAYED. Only Garth writes PLAYED or VERIFIED.
 | Fog of war, auto-explore, click to walk, gamepad, pause and options | UNPLAYED | `explore.rs` 3 tests, `ui_check.gd`, captures |
 | All 10 quests completable, hazards, ending, New Game+ | UNPLAYED | `session.rs` tests, 138 Rust tests in all |
 | Optional town rebuilding on the Pitch C layout (stand at a staked lot, F; T shows progress) | UNPLAYED | `town_layout.rs` and `session.rs` tests, `ui_check.gd`, captures of all three lots |
+| Hover look: a cursor on the tile under the mouse, and a card for a foe, person, loot, or named tile | UNPLAYED | `look.gd`, `look_check.gd` |
 
 ### Play queue for Garth
 Launch with `gdp play godot`. One sitting, one question.
@@ -21,6 +22,7 @@ Launch with `gdp play godot`. One sitting, one question.
 
 ### Decided
 - **2026-11-25, Garth:** town rebuilding stays, as an option; only the starting layout was meant to change. So Pitch C is the starting Oakhaven, the three lots and the growth buildings moved to fit it, and no quest or the ending needs a rebuild. Because the forge can be rebuilt again, Torin starts at his cold ruin (Pitch C lit it from turn one). Old saves move to the new lots on load.
+- **2026-11-30, Garth:** the unplayed cap does not block new work.
 
 ### Needs Garth's decision
 - **Shops never restock.** Buying now removes the item (the web rule; before, shelves were infinite). Potions are therefore finite per merchant. Restock on each alive return is a small change if you want it.
@@ -45,6 +47,8 @@ Frame time on this Mac is about 5 ms either way; the savings matter on smaller m
 **2026-11-28 — talk and hits.** A missing speaker was printed as `<null>` at the top of every conversation. Vance now opens as "Warden Vance — Oakhaven Outpost Captain". A hit spark stays on the target, so the figures stay in view. A goblin exchange showed 20 and a red 5 apart, matching the log.
 
 **2026-11-29 — pond and panels.** The spring pond was one sheet over the whole rectangle, so the tile grid and the shore rocks showed through it. The sheet now covers the water tiles only, the bed under it is flat, and the rocks and the platypus sit on the bank. Open panels hide the HUD. Pause sliders and checks use the walnut and brass skin. The journal, town, pack, and shop frames sit closer to what they hold.
+
+**2026-11-30 — tile look.** The mouse puts a brass square on the tile under it. When that tile has something to say, a card under the quest tracker names a foe (health and intent), a person, a companion, loot, or the tile. Fogged ground stays blank. A click on the sunken floor or a stair tread lands on that tile.
 
 
 **2026-11-20 — Milestone 0 (Bootstrap & Handoff) Complete:**
