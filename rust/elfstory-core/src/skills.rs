@@ -769,7 +769,7 @@ pub fn get_starter_preset(starter_class: StarterClass) -> StarterPreset {
             weapon_tag: "starter_rune".to_string(),
         },
         StarterClass::Wanderer => StarterPreset {
-            attributes: Attributes { might: 2, agility: 2, arcana: 2, resolve: 1 },
+            attributes: Attributes { might: 2, agility: 2, arcana: 2, resolve: 2 },
             initial_skill: SkillId::VenomTip,
             weapon_tag: "starter_wanderer".to_string(),
         },
@@ -954,10 +954,10 @@ mod tests {
             town_tier_bonuses_for_tier(3),
             TownTierBonuses { tier: 3, max_hp: 12, atk: 3, def: 2, spell_power: 3 }
         );
-        // Via population thresholds [20, 35, 55] through town.rs.
-        assert_eq!(get_town_tier_bonuses(Some(&town_with_population(19))).tier, 0);
-        assert_eq!(get_town_tier_bonuses(Some(&town_with_population(36))).tier, 2);
-        assert_eq!(get_town_tier_bonuses(Some(&town_with_population(55))).tier, 3);
+        // Via population thresholds [18, 30, 44] through town.rs.
+        assert_eq!(get_town_tier_bonuses(Some(&town_with_population(17))).tier, 0);
+        assert_eq!(get_town_tier_bonuses(Some(&town_with_population(30))).tier, 2);
+        assert_eq!(get_town_tier_bonuses(Some(&town_with_population(44))).tier, 3);
         assert_eq!(get_town_tier_bonuses(None).tier, 0);
     }
 

@@ -7,7 +7,7 @@
 
 use crate::combat::{apply_status, chebyshev, manhattan};
 use crate::loot::{
-    format_stat_list, get_salvage_gold_yield, rarity_color, relic_sets, upgrade_equipment_item,
+    format_stat_list, rarity_color, relic_sets, upgrade_equipment_item,
 };
 use crate::session::{GameSession, SessionEvent};
 use crate::skills::{
@@ -42,7 +42,11 @@ pub fn item_power(item: &Item) -> f64 {
 }
 
 pub fn sell_price(item: &Item) -> i32 {
-    get_salvage_gold_yield(item)
+    ((item.value as f64) * 0.65).round().max(5.0) as i32
+}
+
+pub fn salvage_price(item: &Item) -> i32 {
+    ((item.value as f64) * 0.40).round().max(3.0) as i32
 }
 
 pub fn temper_cost(item: &Item) -> i32 {
@@ -171,6 +175,7 @@ impl GameSession {
                 self.refresh_visibility();
                 self.fx("shadowstep", to.x, to.y);
                 self.say("Phased to a safer stone tile!");
+                return Ok(self.run_enemy_turns());
             }
             ConsumableKind::ThrowingKnife => {
                 let z = self.zone();
@@ -194,7 +199,9 @@ impl GameSession {
                 };
                 self.fx_amt("hit", ex, ey, ex - px, ey - py, 14);
                 self.say(&format!("Serrated Dart hits {name} for 14 dmg + Bleed."));
-                return Ok(self.reap_dead());
+                let kill_ev = self.reap_dead();
+                let turn_ev = self.run_enemy_turns();
+                return Ok(if turn_ev != SessionEvent::None { turn_ev } else { kill_ev });
             }
         }
         Ok(SessionEvent::None)
@@ -243,7 +250,7 @@ impl GameSession {
             return Err("Only gear can be salvaged.".into());
         }
         let item = self.player.inventory.remove(idx);
-        let gold = get_salvage_gold_yield(&item);
+        let gold = salvage_price(&item);
         self.player.gold += gold;
         self.done(format!("Salvaged {} into +{gold} Gold.", item.name))
     }
@@ -256,7 +263,7 @@ impl GameSession {
         if gone.is_empty() {
             return Err("No Common gear to salvage.".into());
         }
-        let gold: i32 = gone.iter().map(get_salvage_gold_yield).sum();
+        let gold: i32 = gone.iter().map(salvage_price).sum();
         self.player.gold += gold;
         self.done(format!("Salvaged {} Common pieces into +{gold} Gold.", gone.len()))
     }
@@ -292,7 +299,15 @@ impl GameSession {
         if target.upgrade_level >= MAX_UPGRADE {
             return Err(format!("{} can't be tempered further.", target.name));
         }
-        let cost = temper_cost(&target);
+        if self.current == ZoneId::Oakhaven && !self.town.blacksmith_complete && target.upgrade_level >= 1 {
+            return Err("Torin's cold ruin can only temper to +1. Rebuild the Blacksmith for +2 and +3.".into());
+        }
+        let mut cost = temper_cost(&target);
+        if self.town.blacksmith_complete
+            && self.town.blacksmith_lot == Some(crate::town::BlacksmithLot::Pondside)
+        {
+            cost = ((cost as f64) * 0.75).round().max(6.0) as i32;
+        }
         if self.player.gold < cost {
             return Err(format!("Tempering costs {cost} gold."));
         }
@@ -652,7 +667,12 @@ mod tests {
         assert!(s.salvage_item(&qid).is_err());
         let id = gear(&mut s, ItemSlot::Helm);
         s.player.gold = 1000;
-        for n in 1..=MAX_UPGRADE {
+        // Pre-rebuild cold forge caps tempering at +1.
+        s.temper_item(&id).unwrap();
+        assert_eq!(s.player.inventory.iter().find(|i| i.id == id).unwrap().upgrade_level, 1);
+        assert!(s.temper_item(&id).is_err(), "cold forge refuses +2");
+        s.town.blacksmith_complete = true;
+        for n in 2..=MAX_UPGRADE {
             s.temper_item(&id).unwrap();
             assert_eq!(s.player.inventory.iter().find(|i| i.id == id).unwrap().upgrade_level, n);
         }

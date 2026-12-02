@@ -531,18 +531,18 @@ mod tests {
             get_oakhaven_model_placements(Some(&town))
         };
         let ids = |ps: &[WorldModelPlacement]| ps.iter().map(|p| p.id.clone()).collect::<Vec<_>>();
-        assert!(!ids(&at(19)).iter().any(|i| i.starts_with("growth:")));
-        let t1 = ids(&at(20));
+        assert!(!ids(&at(17)).iter().any(|i| i.starts_with("growth:")));
+        let t1 = ids(&at(18));
         assert!(t1.contains(&"growth:tier1_west_arbor".to_string()));
         assert!(t1.contains(&"growth:tier1_garden_field".to_string()));
-        let t2 = at(35);
+        let t2 = at(30);
         let t2_ids = ids(&t2);
         assert!(t2_ids.contains(&"growth:tier2_pond_totem".to_string()));
         assert!(t2_ids.contains(&"growth:tier2_settler_cottage".to_string()));
         // TS pins: the tier-2 platypus carries no terrain footprint.
         let platypus = t2.iter().find(|p| p.id == "growth:tier2_pond_totem").unwrap();
         assert_eq!(platypus.hide_terrain_footprint, None);
-        let t3 = at(55);
+        let t3 = at(44);
         let t3_ids = ids(&t3);
         assert!(t3_ids.contains(&"growth:tier3_east_grove".to_string()));
         assert!(t3_ids.contains(&"growth:tier3_east_cottage".to_string()));

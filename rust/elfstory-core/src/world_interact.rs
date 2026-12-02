@@ -573,7 +573,7 @@ impl GameSession {
                     opt(
                         "sunder_vaelen",
                         format!(
-                            "[Might {}/3] Hurl a stone to shatter his resonance staff (-24 Boss HP, -2 DEF)",
+                            "[Might {}/3] Hurl a stone to shatter his resonance staff (-18% Boss HP, -2 DEF)",
                             a.might
                         ),
                         "secondary",
@@ -599,7 +599,7 @@ impl GameSession {
                     opt(
                         "stagger_serath",
                         format!(
-                            "[Might {}/4] Bull-rush his shield stance (Stuns Serath 1t & deals 26 dmg)",
+                            "[Might {}/4] Bull-rush his shield stance (Stuns Serath 1t & -18% Boss HP)",
                             a.might
                         ),
                         "primary",
@@ -634,7 +634,7 @@ impl GameSession {
                     opt(
                         "unravel_malakor",
                         format!(
-                            "[Arcana {}/5] Unravel his cinder ward (-45 Boss HP, -3 DEF)",
+                            "[Arcana {}/5] Unravel his cinder ward (-18% Boss HP, -3 DEF)",
                             a.arcana
                         ),
                         "primary",
@@ -695,25 +695,27 @@ impl GameSession {
                 ev
             }
             "sunder_vaelen" => {
-                let (bx, by) = {
+                let (bx, by, chunk) = {
                     let e = &mut self.zone_mut().enemies[idx];
-                    e.hp = 10.max(e.hp - 24);
+                    let chunk = ((e.max_hp as f64) * 0.18).round().max(25.0) as i32;
+                    e.hp = 10.max(e.hp - chunk);
                     e.def = 1.max(e.def - 2);
-                    (e.x, e.y)
+                    (e.x, e.y, chunk)
                 };
-                self.fx("hit", bx, by);
-                self.say("Your thrown stone cracks Vaelen’s bone baton before battle begins!");
+                self.fx_amt("hit", bx, by, 0, 0, chunk);
+                self.say(&format!("Your thrown stone cracks Vaelen’s bone baton (-{chunk} HP, -2 DEF)!"));
                 SessionEvent::None
             }
             "stagger_serath" => {
-                let (bx, by) = {
+                let (bx, by, chunk) = {
                     let e = &mut self.zone_mut().enemies[idx];
-                    e.hp = 15.max(e.hp - 26);
+                    let chunk = ((e.max_hp as f64) * 0.18).round().max(30.0) as i32;
+                    e.hp = 15.max(e.hp - chunk);
                     apply_status(&mut e.statuses, StatusKind::Stunned, 1, 1);
-                    (e.x, e.y)
+                    (e.x, e.y, chunk)
                 };
-                self.fx("crit", bx, by);
-                self.say("You bull-rush Serath’s guard, staggering him before the clash!");
+                self.fx_amt("crit", bx, by, 0, 0, chunk);
+                self.say(&format!("You bull-rush Serath’s guard, staggering him (-{chunk} HP, Stunned 1t)!"));
                 SessionEvent::None
             }
             "flank_serath" => {
@@ -728,14 +730,15 @@ impl GameSession {
                 SessionEvent::None
             }
             "unravel_malakor" => {
-                let (bx, by) = {
+                let (bx, by, chunk) = {
                     let e = &mut self.zone_mut().enemies[idx];
-                    e.hp = 95.max(e.hp - 45);
+                    let chunk = ((e.max_hp as f64) * 0.18).round().max(45.0) as i32;
+                    e.hp = 50.max(e.hp - chunk);
                     e.def = 3.max(e.def - 3);
-                    (e.x, e.y)
+                    (e.x, e.y, chunk)
                 };
-                self.fx("ember_lance", bx, by);
-                self.say("Your arcane counter-glyph fractures Malakor’s cinder armor!");
+                self.fx_amt("ember_lance", bx, by, 0, 0, chunk);
+                self.say(&format!("Your arcane counter-glyph fractures Malakor’s cinder armor (-{chunk} HP, -3 DEF)!"));
                 SessionEvent::None
             }
             "defy_malakor" => {
@@ -1647,7 +1650,8 @@ mod tests {
         assert_eq!(s.prompt_json()["title"], "Inquisitor Serath");
         s.choose_prompt("stagger_serath");
         let after_serath = s.zone().enemies.iter().find(|e| e.id == "serath_1").unwrap();
-        assert_eq!(after_serath.hp, 15.max(serath_hp - 26));
+        let serath_chunk = ((serath_hp as f64) * 0.18).round().max(30.0) as i32;
+        assert_eq!(after_serath.hp, 15.max(serath_hp - serath_chunk));
         assert!(after_serath.statuses.iter().any(|st| st.kind == StatusKind::Stunned));
 
         // Malakor on Floor 5: unravel drops HP by 45 and DEF by 3.
@@ -1673,7 +1677,8 @@ mod tests {
         assert_eq!(s.prompt_json()["title"], "Malakor, Sovereign of Cinder");
         s.choose_prompt("unravel_malakor");
         let after_malakor = s.zone().enemies.iter().find(|e| e.id == "malakor_1").unwrap();
-        assert_eq!(after_malakor.hp, 95.max(m_hp - 45));
+        let m_chunk = ((m_hp as f64) * 0.18).round().max(45.0) as i32;
+        assert_eq!(after_malakor.hp, 50.max(m_hp - m_chunk));
         assert_eq!(after_malakor.def, 3.max(m_def - 3));
     }
 }
