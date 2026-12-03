@@ -35,6 +35,7 @@ LOCK = QDIR / "slot.lock"
 CURRENT = QDIR / "current.json"
 FOUNDRY = os.environ.get("FOUNDRY_URL", "http://127.0.0.1:8765")
 COMFY = os.environ.get("COMFYUI_URL", "http://127.0.0.1:8188")
+HOTSTEP = os.environ.get("HOTSTEP_URL", "http://127.0.0.1:3010")
 POLL = 3.0
 
 
@@ -72,6 +73,10 @@ def services_busy():
     q = _get_json(COMFY + "/queue", timeout=2)
     if q and (q.get("queue_running") or q.get("queue_pending")):
         return f"ComfyUI has {len(q.get('queue_running', []))} running / {len(q.get('queue_pending', []))} pending prompts"
+    hq = _get_json(HOTSTEP + "/api/generate/queue", timeout=2)
+    if hq and hq.get("running"):
+        owner = hq.get("owner") or (hq.get("current") or {}).get("stage") or "generating"
+        return f"HOT-Step is busy ({owner})"
     return ""
 
 
