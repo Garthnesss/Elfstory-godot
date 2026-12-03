@@ -177,6 +177,9 @@ var terrain_tiles: Array = []
 var terrain_used: Array = []
 var terrain_labels: Dictionary = {}
 var ui_audio: AudioStreamPlayer
+var music_player: AudioStreamPlayer
+var current_music_key := ""
+var player_torch: OmniLight3D
 var action_bar_panel: PanelContainer
 var prompt_pill_panel: PanelContainer
 var prompt_pill_label: Label
@@ -261,6 +264,20 @@ func _ready() -> void:
 	ui_audio = AudioStreamPlayer.new()
 	ui_audio.bus = &"UI"
 	add_child(ui_audio)
+	music_player = AudioStreamPlayer.new()
+	music_player.bus = &"Music"
+	music_player.volume_db = -10.0
+	music_player.finished.connect(func() -> void:
+		if music_player.stream != null:
+			music_player.play())
+	add_child(music_player)
+	player_torch = OmniLight3D.new()
+	player_torch.light_color = Color(1.0, 0.72, 0.38)
+	player_torch.light_energy = 2.4
+	player_torch.omni_range = 8.5
+	player_torch.omni_attenuation = 1.4
+	player_torch.visible = false
+	add_child(player_torch)
 	UiKit.on_click = func() -> void: play_sfx("ui_click")
 
 	session = ElfStorySession.new()
@@ -459,18 +476,29 @@ var mood_floor: Variant = null
 var mood_wall: Variant = null
 const ZONE_MOODS := {
 	"surface": [Color(1.0, 0.78, 0.56), 1.9, -26.0, Color(0.56, 0.66, 0.86), 0.55, Color(0.94, 0.74, 0.58), 0.0012, null, null],
-	"dungeon": [Color(0.78, 0.80, 0.95), 1.15, -52.0, Color(0.40, 0.46, 0.62), 0.75, Color(0.20, 0.22, 0.30), 0.010, Color(0.36, 0.37, 0.34), Color(0.30, 0.29, 0.33)],
-	"barrow": [Color(0.86, 0.80, 0.70), 1.05, -55.0, Color(0.42, 0.40, 0.46), 0.75, Color(0.22, 0.20, 0.22), 0.012, Color(0.42, 0.36, 0.28), Color(0.34, 0.30, 0.26)],
-	"mire": [Color(0.80, 0.95, 0.78), 1.1, -50.0, Color(0.36, 0.52, 0.48), 0.8, Color(0.16, 0.26, 0.22), 0.014, Color(0.26, 0.42, 0.24), Color(0.22, 0.27, 0.24)],
-	"frost": [Color(0.82, 0.92, 1.0), 1.35, -48.0, Color(0.52, 0.64, 0.86), 0.85, Color(0.55, 0.66, 0.80), 0.005, Color(0.62, 0.68, 0.74), Color(0.42, 0.48, 0.58)],
+	"highspire": [Color(0.86, 0.90, 1.0), 1.65, -34.0, Color(0.48, 0.56, 0.78), 0.62, Color(0.68, 0.74, 0.88), 0.0020, Color(0.54, 0.56, 0.62), Color(0.42, 0.44, 0.52)],
+	"thornwick": [Color(0.76, 0.92, 0.78), 1.35, -32.0, Color(0.32, 0.48, 0.44), 0.68, Color(0.24, 0.36, 0.32), 0.0065, Color(0.30, 0.38, 0.28), Color(0.24, 0.28, 0.24)],
+	"cinderwatch": [Color(1.0, 0.62, 0.38), 1.60, -28.0, Color(0.46, 0.30, 0.28), 0.60, Color(0.42, 0.24, 0.20), 0.0045, Color(0.36, 0.30, 0.28), Color(0.26, 0.22, 0.24)],
+	"dungeon": [Color(0.76, 0.80, 0.96), 0.82, -52.0, Color(0.36, 0.42, 0.58), 0.62, Color(0.16, 0.18, 0.26), 0.011, Color(0.36, 0.37, 0.34), Color(0.30, 0.29, 0.33)],
+	"barrow": [Color(0.86, 0.80, 0.70), 0.78, -55.0, Color(0.38, 0.36, 0.42), 0.62, Color(0.18, 0.16, 0.18), 0.013, Color(0.42, 0.36, 0.28), Color(0.34, 0.30, 0.26)],
+	"mire": [Color(0.80, 0.95, 0.78), 0.84, -50.0, Color(0.32, 0.48, 0.44), 0.68, Color(0.14, 0.24, 0.20), 0.015, Color(0.26, 0.42, 0.24), Color(0.22, 0.27, 0.24)],
+	"frost": [Color(0.82, 0.92, 1.0), 1.10, -48.0, Color(0.48, 0.60, 0.84), 0.75, Color(0.50, 0.62, 0.78), 0.006, Color(0.62, 0.68, 0.74), Color(0.42, 0.48, 0.58)],
+}
+const MUSIC_TRACKS := {
+	"town": "res://assets/audio/music/oakhaven_theme.ogg",
+	"vale": "res://assets/audio/music/silverwood_theme.ogg",
+	"dungeon": "res://assets/audio/music/reliquary_theme.ogg",
 }
 
 
 func apply_zone_mood(zone_id: String) -> void:
 	var key := "surface"
-	for k: String in ["dungeon", "barrow", "mire", "frost"]:
-		if zone_id.begins_with(k + "_"):
-			key = k
+	if ZONE_MOODS.has(zone_id):
+		key = zone_id
+	else:
+		for k: String in ["dungeon", "barrow", "mire", "frost"]:
+			if zone_id.begins_with(k + "_"):
+				key = k
 	var m: Array = ZONE_MOODS[key]
 	sun.light_color = m[0] as Color
 	sun.light_energy = _as_float(m[1], 1.0)
@@ -484,8 +512,33 @@ func apply_zone_mood(zone_id: String) -> void:
 	mood_floor = m[7]
 	mood_wall = m[8]
 	# Underground there is no sky to see past the edge of the known floor.
-	env.background_mode = Environment.BG_SKY if key == "surface" else Environment.BG_COLOR
+	var is_outdoor := key in ["surface", "highspire", "thornwick", "cinderwatch"]
+	env.background_mode = Environment.BG_SKY if is_outdoor else Environment.BG_COLOR
 	env.background_color = (m[5] as Color).darkened(0.72)
+	if player_torch != null:
+		player_torch.visible = not is_outdoor
+	_sync_music(zone_id)
+
+
+func _sync_music(zone_id: String) -> void:
+	if music_player == null:
+		return
+	var mkey := "dungeon"
+	if zone_id in ["oakhaven", "highspire", "thornwick", "cinderwatch"]:
+		mkey = "town"
+	elif zone_id == "overworld":
+		mkey = "vale"
+	if mkey == current_music_key:
+		return
+	var path := str(MUSIC_TRACKS.get(mkey, ""))
+	if path == "" or not ResourceLoader.exists(path):
+		return
+	var stream := load(path) as AudioStream
+	if stream == null:
+		return
+	current_music_key = mkey
+	music_player.stream = stream
+	music_player.play()
 
 
 func rebuild_world() -> void:
@@ -625,8 +678,8 @@ const PROP_MODELS := {
 	"chest": ["prop_chest", 0.62, null],
 	"waystone": ["prop_waystone", 1.25, Color(0.45, 0.78, 1.0)],
 	"lore_tablet": ["prop_lore_tablet", 1.0, Color(0.45, 0.7, 1.0)],
-	"forgotten_forge": ["prop_forgotten_forge", 1.0, Color(1.0, 0.42, 0.12)],
-	"cursed_altar": ["prop_cursed_altar", 0.95, Color(0.85, 0.15, 0.3)],
+	"forgotten_forge": ["prop_forgotten_forge", 1.25, Color(1.0, 0.42, 0.12)],
+	"cursed_altar": ["prop_cursed_altar", 1.22, Color(0.85, 0.15, 0.3)],
 	"shrine": ["prop_shrine", 1.3, Color(0.4, 0.65, 1.0)],
 	"herb_node": ["prop_herb_node", 0.7, null],
 	"pillar": ["prop_pillar", 1.7, null],
@@ -1354,7 +1407,13 @@ func refresh_entities() -> void:
 				add_health_bar(made)
 				return made)
 		_show_actor(e_node, _as_bool(e.get("visible", true), true), e_pos)
-		_set_health_bar(e_node, _as_int(e.get("hp", 1), 1), _as_int(e.get("maxHp", 1), 1), _as_bool(e.get("alerted", false)))
+		_set_health_bar(
+			e_node,
+			_as_int(e.get("hp", 1), 1),
+			_as_int(e.get("maxHp", 1), 1),
+			_as_bool(e.get("alerted", false)),
+			e.get("statuses", []) as Array
+		)
 
 	var npc_markers: Dictionary = state.get("npcMarkers", {}) as Dictionary
 	for npc_var: Variant in (zone.get("npcs", []) as Array):
@@ -1446,14 +1505,33 @@ func add_health_bar(actor: Node3D) -> void:
 	actor.add_child(l)
 
 
-## Shown once a foe is hurt or hunting you; quiet otherwise.
-func _set_health_bar(actor: Node3D, hp: int, max_hp: int, alerted: bool) -> void:
+const STATUS_BADGE := {
+	"stunned": "STUN",
+	"poison": "PSN",
+	"burn": "BRN",
+	"bleed": "BLD",
+	"chilled": "CHILL",
+	"marked": "MARK",
+	"shielded": "SHD",
+}
+
+
+## Shown once a foe is hurt, hunting you, or afflicted; quiet otherwise.
+func _set_health_bar(actor: Node3D, hp: int, max_hp: int, alerted: bool, statuses: Array = []) -> void:
 	var l := actor.get_node_or_null("Health") as Label3D
 	if l == null:
 		return
-	l.visible = alerted or hp < max_hp
+	var tags: PackedStringArray = []
+	for st_v: Variant in statuses:
+		if st_v is Dictionary:
+			var k := str((st_v as Dictionary).get("kind", "")).to_lower()
+			var b := str(STATUS_BADGE.get(k, ""))
+			if b != "" and not (b in tags):
+				tags.append(b)
+	l.visible = alerted or hp < max_hp or not tags.is_empty()
 	if l.visible:
-		l.text = "%s %d" % [text_bar(hp, max_hp, 8), hp]
+		var bar := "%s %d" % [text_bar(hp, max_hp, 8), hp]
+		l.text = (bar + "\n[" + " · ".join(tags) + "]") if not tags.is_empty() else bar
 		l.modulate = Color(0.95, 0.32, 0.26).lerp(Color(0.55, 0.9, 0.45), clampf(float(hp) / float(maxi(1, max_hp)), 0.0, 1.0))
 
 
@@ -1509,12 +1587,22 @@ func _set_layer(n: Node, layer: int) -> void:
 # faction-coloured rim. Figures live in assets/models/figures/<stem>.glb;
 # an actor without one yet keeps the old capsule on the same plinth.
 const FIGURE_DIR := "res://assets/models/figures/"
-const PLAYER_FIGURES := {"Vanguard": "fig_vanguard"}
-const COMPANION_FIGURES := {"silverwind_lynx": "fig_lynx", "SilverwindLynx": "fig_lynx"}
+const PLAYER_FIGURES := {
+	"Vanguard": "fig_vanguard",
+	"Shadowcraft": "fig_shadowcraft",
+	"Runecaster": "fig_runecaster",
+	"Wanderer": "fig_wanderer",
+}
+const COMPANION_FIGURES := {
+	"silverwind_lynx": "fig_lynx",
+	"SilverwindLynx": "fig_lynx",
+	"starlight_owl": "fig_owl",
+	"StarlightOwl": "fig_owl",
+}
 const NPC_FIGURES := {"torin": "fig_npc_torin", "mira": "fig_npc_mira", "vance": "fig_npc_vance", "vex": "fig_npc_vex", "pell": "fig_npc_pell", "wren": "fig_npc_wren", "lyra": "fig_npc_lyra", "corvus": "fig_npc_corvus", "kaelen": "fig_npc_kaelen", "orin": "fig_npc_orin", "tomas": "fig_npc_tomas", "sylva": "fig_npc_sylva", "bram": "fig_npc_bram", "fenwick": "fig_npc_fenwick", "rowan": "fig_npc_rowan", "halda": "fig_npc_halda", "darek": "fig_npc_darek", "sella": "fig_npc_sella"}
 const ENEMY_FIGURES := {"plague_rat": "fig_blight_rat", "crypt_skeleton": "fig_crypt_sentinel", "goblin_skirmisher": "fig_goblin", "bone_acolyte": "fig_bone_acolyte", "ash_cultist": "fig_ash_cultist", "grave_husk": "fig_grave_husk", "shadow_stalker": "fig_shadow_stalker", "blight_weaver": "fig_blight_weaver", "dread_wraith": "fig_dread_wraith", "rime_revenant": "fig_rime_revenant", "iron_golem": "fig_iron_golem", "cinder_wisp": "fig_cinder_wisp", "obsidian_warden": "fig_obsidian_warden", "spore_hulk": "fig_spore_hulk", "boss_bone_cantor": "fig_boss_bone_cantor", "boss_ashen_inquisitor": "fig_boss_ashen_inquisitor", "boss_malakor": "fig_boss_malakor"}
 ## Figure height in tiles (before the actor's scale factor).
-const FIGURE_HEIGHT := {"fig_vanguard": 1.3, "fig_lynx": 0.85, "fig_npc_torin": 1.24, "fig_npc_mira": 1.26, "fig_npc_vance": 1.32, "fig_npc_vex": 1.28, "fig_npc_pell": 1.26, "fig_npc_wren": 1.26, "fig_npc_lyra": 1.26, "fig_npc_corvus": 1.30, "fig_npc_kaelen": 1.34, "fig_npc_orin": 1.26, "fig_npc_tomas": 1.18, "fig_npc_sylva": 1.30, "fig_npc_bram": 1.28, "fig_npc_fenwick": 1.24, "fig_npc_rowan": 1.32, "fig_npc_halda": 1.20, "fig_npc_darek": 1.34, "fig_npc_sella": 1.26, "fig_blight_rat": 0.78, "fig_crypt_sentinel": 1.4, "fig_goblin": 0.95, "fig_bone_acolyte": 1.35, "fig_ash_cultist": 1.35, "fig_grave_husk": 1.38, "fig_shadow_stalker": 1.35, "fig_blight_weaver": 1.38, "fig_dread_wraith": 1.35, "fig_rime_revenant": 1.40, "fig_iron_golem": 1.48, "fig_cinder_wisp": 1.32, "fig_obsidian_warden": 1.52, "fig_spore_hulk": 1.54, "fig_boss_bone_cantor": 1.38, "fig_boss_ashen_inquisitor": 1.42, "fig_boss_malakor": 1.48}
+const FIGURE_HEIGHT := {"fig_vanguard": 1.3, "fig_shadowcraft": 1.28, "fig_runecaster": 1.32, "fig_wanderer": 1.30, "fig_lynx": 0.85, "fig_owl": 0.95, "fig_npc_torin": 1.24, "fig_npc_mira": 1.26, "fig_npc_vance": 1.32, "fig_npc_vex": 1.28, "fig_npc_pell": 1.26, "fig_npc_wren": 1.26, "fig_npc_lyra": 1.26, "fig_npc_corvus": 1.30, "fig_npc_kaelen": 1.34, "fig_npc_orin": 1.26, "fig_npc_tomas": 1.18, "fig_npc_sylva": 1.30, "fig_npc_bram": 1.28, "fig_npc_fenwick": 1.24, "fig_npc_rowan": 1.32, "fig_npc_halda": 1.20, "fig_npc_darek": 1.34, "fig_npc_sella": 1.26, "fig_blight_rat": 0.78, "fig_crypt_sentinel": 1.4, "fig_goblin": 0.95, "fig_bone_acolyte": 1.35, "fig_ash_cultist": 1.35, "fig_grave_husk": 1.38, "fig_shadow_stalker": 1.35, "fig_blight_weaver": 1.38, "fig_dread_wraith": 1.35, "fig_rime_revenant": 1.40, "fig_iron_golem": 1.48, "fig_cinder_wisp": 1.32, "fig_obsidian_warden": 1.52, "fig_spore_hulk": 1.54, "fig_boss_bone_cantor": 1.38, "fig_boss_ashen_inquisitor": 1.42, "fig_boss_malakor": 1.48}
 const PLINTH_H := 0.09
 const RIM_PLAYER := Color(0.30, 0.55, 1.00)
 const RIM_COMPANION := Color(0.22, 0.86, 0.78)
@@ -2034,6 +2122,9 @@ func update_camera(delta: float) -> void:
 	if player_node == null:
 		return
 	var target := player_node.position # entities_root sits at the origin
+	if player_torch != null and player_torch.visible:
+		player_torch.position = target + Vector3(0.0, 1.85, 0.0)
+		player_torch.light_energy = 2.3 + sin(Time.get_ticks_msec() * 0.008) * 0.16
 	if not camera_snapped:
 		camera_rig.position = target
 		camera_snapped = true
@@ -2554,28 +2645,30 @@ func build_ui() -> void:
 	action_bar_panel.add_theme_stylebox_override("panel", ab_sb)
 	layer.add_child(action_bar_panel)
 	var ab_row := HBoxContainer.new()
-	ab_row.add_theme_constant_override("separation", 4)
+	ab_row.add_theme_constant_override("separation", 3)
 	ab_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	action_bar_panel.add_child(ab_row)
 	var actions: Array = [
-		["Pack (I)", func() -> void: pack_screen.open()],
-		["Skills (K)", func() -> void: toggle_skills_panel()],
-		["Journal (J)", func() -> void: journal_screen.open()],
-		["Town (T)", func() -> void: town_screen.open(UiKit.as_dict(state.get("townBoard")))],
-		["Map (M)", func() -> void:
+		["Pack", "Pack (I)", func() -> void: pack_screen.open()],
+		["Skills", "Skills (K)", func() -> void: toggle_skills_panel()],
+		["Journal", "Journal & Lore (J)", func() -> void: journal_screen.open()],
+		["Town", "Oakhaven Town (T)", func() -> void: town_screen.open(UiKit.as_dict(state.get("townBoard")))],
+		["Map", "Toggle Minimap (M)", func() -> void:
 			minimap_enabled = not minimap_enabled
 			_sync_chrome()],
-		["Heal (H)", func() -> void: _shortcut(KEY_H)],
-		["Rest (R)", func() -> void: _shortcut(KEY_R)],
-		["Explore (X)", func() -> void: _shortcut(KEY_X)],
-		["Menu", func() -> void: _open_pause()],
+		["Heal", "Quick Heal (H)", func() -> void: _shortcut(KEY_H)],
+		["Rest", "Rest (R)", func() -> void: _shortcut(KEY_R)],
+		["Explore", "Auto-Explore (X)", func() -> void: _shortcut(KEY_X)],
+		["Menu", "Pause & Options (Esc)", func() -> void: _open_pause()],
 	]
 	for a_var: Variant in actions:
-		var pair: Array = a_var as Array
-		var b := make_button(str(pair[0]))
+		var triple: Array = a_var as Array
+		var b := make_button(str(triple[0]))
+		b.tooltip_text = str(triple[1])
 		b.add_theme_font_size_override("font_size", 11)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.focus_mode = Control.FOCUS_NONE
-		b.pressed.connect(pair[1] as Callable)
+		b.pressed.connect(triple[2] as Callable)
 		ab_row.add_child(b)
 
 	# Contextual [F] proximity prompt / Aim banner, bottom-centre.
