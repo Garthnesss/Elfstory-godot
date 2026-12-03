@@ -40,6 +40,9 @@ def parse_args():
                         "double-walled for Collapse (implies --rebake): 'octree:8' (dual-contour SHARP "
                         "remesh at depth 8, then a voxel pass; keeps hard edges) or 'solid:0.004' (solidify every triangle "
                         "then voxel-remesh at 0.004 of model height; smoother, for foliage fins)")
+    p.add_argument("--fill-base", type=float, default=0.0,
+                   help="with --remesh: union the convex hull of everything below this share of model "
+                        "height into the mesh first, so a sliver-thin ground-pad skirt remeshes solid")
     p.add_argument("--min-island", type=float, default=0.002,
                    help="with --remesh: drop remeshed islands under this share of faces (voxel crumbs)")
     p.add_argument("--cage", type=float, default=0.0,
@@ -89,6 +92,8 @@ def main():
         high.data = obj.data.copy()
         bpy.context.scene.collection.objects.link(high)
     if a.remesh:
+        if a.fill_base > 0.0:
+            fill_base(obj, a.fill_base)
         before = remesh(obj, a.remesh, a.min_island)
     mod = obj.modifiers.new("decimate", "DECIMATE")
     mod.decimate_type = "COLLAPSE"
@@ -106,11 +111,14 @@ def main():
         mod.use_collapse_triangulate = True
     bpy.ops.object.modifier_apply(modifier=mod.name)
     if a.remesh:
-        # Collapse can leave a few zero-area slivers on a remesh (barrow, Dec 3).
+        # Collapse can leave slivers whose corners sit within 0.1 mm, which
+        # tools/check_watertight.py (welds on a 1e-4 grid) counts as
+        # degenerate (barrow, pine, Dec 3): merge at that scale, then dissolve.
         import bmesh
         bm = bmesh.new()
         bm.from_mesh(obj.data)
-        bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-6)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-4)
+        bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=2e-4)
         bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
         bm.to_mesh(obj.data)
         bm.free()
@@ -228,6 +236,32 @@ def cut_base(obj, frac):
     print(f"CUT_BASE removed {len(doomed)} faces of debris from {len(islands)} islands")
 
 
+def fill_base(obj, frac):
+    """Add the convex hull of the bottom slice as a closed solid. The remesh
+    unions it with the rest; the bake still takes colour from the source.
+    The pine's pad skirt is a sliver-thin sheet that no voxel size keeps
+    whole (Dec 3)."""
+    import bmesh
+    zs = [v.co.z for v in obj.data.vertices]
+    cut = min(zs) + frac * (max(zs) - min(zs))
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    pts = [v.co.copy() for v in bm.verts if v.co.z <= cut]
+    hull = bmesh.new()
+    verts = [hull.verts.new(p) for p in pts]
+    bmesh.ops.convex_hull(hull, input=verts)
+    for v in [v for v in hull.verts if not v.link_faces]:
+        hull.verts.remove(v)
+    n = len(hull.faces)
+    hull.to_mesh(me := bpy.data.meshes.new("hull"))
+    hull.free()
+    bm.from_mesh(me)
+    bm.to_mesh(obj.data)
+    bm.free()
+    bpy.data.meshes.remove(me)
+    print(f"FILL_BASE hull of {len(pts)} verts below z={cut:.4f} -> {n} faces")
+
+
 def remesh(obj, spec, min_island):
     """Rebuild the surface as one clean manifold. Collapse decimation shreds
     TRELLIS meshes whose triangles are loose islands, double walls or
@@ -260,7 +294,9 @@ def remesh(obj, spec, min_island):
     elif kind == "solid":
         size = float(val or 0.004) * h
         sol = obj.modifiers.new("solid", "SOLIDIFY")
-        sol.thickness = size
+        # Two voxels thick: a single-sheet shell only one voxel thick aliases
+        # into slices and holes (pine ground-pad skirt, Dec 3).
+        sol.thickness = 2.0 * size
         sol.offset = 0.0
         bpy.ops.object.modifier_apply(modifier=sol.name)
         mod = obj.modifiers.new("remesh", "REMESH")

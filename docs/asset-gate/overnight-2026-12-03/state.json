@@ -12,7 +12,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 9.2,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_waystone_v2.glb",
-      "stats": "0.78 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "0.78 MB \u00b7 27.9k tris \u00b7 open: boundary=1049 nonmanifold=489 degenerate=1",
       "status": "done"
     },
     "prop_contraband_cache_v2": {
@@ -26,7 +26,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 14.5,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_contraband_cache_v2.glb",
-      "stats": "1.63 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.63 MB \u00b7 18.7k tris \u00b7 open: boundary=37763 nonmanifold=2 degenerate=1",
       "status": "done"
     },
     "prop_whispering_bell_v2": {
@@ -40,7 +40,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 13.0,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_whispering_bell_v2.glb",
-      "stats": "1.73 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.73 MB \u00b7 18.6k tris \u00b7 open: boundary=38097 nonmanifold=36 degenerate=2",
       "status": "done"
     },
     "prop_brazier_v3": {
@@ -54,7 +54,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 13.8,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_brazier_v3.glb",
-      "stats": "1.67 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.67 MB \u00b7 25.4k tris \u00b7 open: boundary=23128 nonmanifold=239 degenerate=3",
       "status": "done"
     },
     "prop_torch_sconce": {
@@ -68,7 +68,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 13.1,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_torch_sconce.glb",
-      "stats": "1.38 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.38 MB \u00b7 27.3k tris \u00b7 open: boundary=11710 nonmanifold=537 degenerate=4",
       "status": "done"
     },
     "prop_forgotten_forge_v2": {
@@ -82,7 +82,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 13.1,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_forgotten_forge_v2.glb",
-      "stats": "1.77 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.77 MB \u00b7 21.2k tris \u00b7 open: boundary=36993 nonmanifold=43 degenerate=2",
       "status": "done"
     },
     "prop_cursed_altar_v2": {
@@ -96,7 +96,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 14.5,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_cursed_altar_v2.glb",
-      "stats": "1.83 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.83 MB \u00b7 19.8k tris \u00b7 open: boundary=37020 nonmanifold=27 degenerate=2",
       "status": "done"
     },
     "prop_shrine_v2": {
@@ -110,7 +110,7 @@
       "route": "remesh-octree8-42k",
       "decimate_s": 14.6,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_shrine_v2.glb",
-      "stats": "1.71 MB, 42k tris, watertight PASS",
+      "stats": "1.71 MB \u00b7 42.0k tris \u00b7 watertight",
       "status": "done",
       "fix_cmd": "tools/blender_decimate_source.py --input /Users/gerth/GLocalLM/workspace/3d/prop_shrine_v2-20261203-023814.glb --output docs/asset-gate/overnight-2026-12-03/candidates/prop_shrine_v2.glb --target-tris 42000 --tex-size 1536 --image-quality 78 --cage 0.02 --remesh octree:8 --name prop_shrine_v2",
       "fixed_at": "2026-12-03"
@@ -126,7 +126,7 @@
       "route": "prop-uv-42k",
       "decimate_s": 14.1,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_herb_node_v2.glb",
-      "stats": "2.74 MB",
+      "stats": "2.74 MB \u00b7 27.5k tris \u00b7 open: boundary=56306 nonmanifold=74 degenerate=3",
       "status": "done"
     },
     "prop_spike_trap": {
@@ -140,7 +140,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 11.7,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_spike_trap.glb",
-      "stats": "1.59 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.59 MB \u00b7 25.9k tris \u00b7 open: boundary=25899 nonmanifold=117 degenerate=1",
       "status": "done"
     },
     "prop_dart_trap": {
@@ -154,7 +154,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 14.2,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_dart_trap.glb",
-      "stats": "1.82 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.82 MB \u00b7 18.2k tris \u00b7 open: boundary=51537 nonmanifold=30 degenerate=1",
       "status": "done"
     },
     "prop_vault_door": {
@@ -168,7 +168,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 14.2,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_vault_door.glb",
-      "stats": "1.66 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.66 MB \u00b7 26.2k tris \u00b7 open: boundary=26656 nonmanifold=200 degenerate=2",
       "status": "done"
     },
     "prop_spore_pool": {
@@ -182,7 +182,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 15.5,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_spore_pool.glb",
-      "stats": "1.95 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.95 MB \u00b7 23.4k tris \u00b7 open: boundary=31133 nonmanifold=14 degenerate=6",
       "status": "done"
     },
     "prop_frost_vent": {
@@ -196,7 +196,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 13.7,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_frost_vent.glb",
-      "stats": "2.01 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "2.01 MB \u00b7 26.3k tris \u00b7 open: boundary=28317 nonmanifold=11 degenerate=9",
       "status": "done"
     },
     "prop_ember_crust": {
@@ -210,7 +210,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 10.8,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_ember_crust.glb",
-      "stats": "1.27 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.27 MB \u00b7 27.4k tris \u00b7 open: boundary=6733 nonmanifold=170 degenerate=7",
       "status": "done"
     },
     "prop_shock_rune": {
@@ -224,7 +224,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 14.0,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_shock_rune.glb",
-      "stats": "1.76 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.76 MB \u00b7 21.2k tris \u00b7 open: boundary=36161 nonmanifold=40 degenerate=3",
       "status": "done"
     },
     "prop_mire_shrooms": {
@@ -238,7 +238,7 @@
       "route": "prop-uv-42k",
       "decimate_s": 11.4,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_mire_shrooms.glb",
-      "stats": "3.16 MB",
+      "stats": "3.16 MB \u00b7 27.4k tris \u00b7 open: boundary=60605 nonmanifold=10 degenerate=0",
       "status": "done"
     },
     "prop_bone_pile": {
@@ -252,7 +252,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 14.8,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_bone_pile.glb",
-      "stats": "1.77 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.77 MB \u00b7 22.2k tris \u00b7 open: boundary=32089 nonmanifold=92 degenerate=6",
       "status": "done"
     },
     "prop_barrow_grave_v2": {
@@ -266,7 +266,7 @@
       "route": "remesh-solid004-42k",
       "decimate_s": 13.5,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_barrow_grave_v2.glb",
-      "stats": "2.19 MB, 42k tris, watertight PASS",
+      "stats": "1.94 MB \u00b7 42.0k tris \u00b7 watertight",
       "status": "done",
       "fix_cmd": "tools/blender_decimate_source.py --input /Users/gerth/GLocalLM/workspace/3d/prop_barrow_grave_v2-20261203-050438.glb --output docs/asset-gate/overnight-2026-12-03/candidates/prop_barrow_grave_v2.glb --target-tris 42000 --tex-size 1536 --image-quality 78 --cage 0.02 --remesh solid:0.004 --name prop_barrow_grave_v2",
       "fixed_at": "2026-12-03"
@@ -282,7 +282,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 13.9,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_barrels_v2.glb",
-      "stats": "1.82 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.82 MB \u00b7 23.3k tris \u00b7 open: boundary=36151 nonmanifold=24 degenerate=2",
       "status": "done"
     },
     "prop_stairs_down": {
@@ -296,7 +296,7 @@
       "route": "prop-rebake-28k",
       "decimate_s": 12.9,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_stairs_down.glb",
-      "stats": "1.69 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.69 MB \u00b7 22.3k tris \u00b7 open: boundary=35257 nonmanifold=52 degenerate=5",
       "status": "done"
     },
     "prop_stairs_up": {
@@ -310,7 +310,7 @@
       "route": "prop-uv-42k",
       "decimate_s": 11.9,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/prop_stairs_up.glb",
-      "stats": "2.39 MB",
+      "stats": "2.39 MB \u00b7 21.9k tris \u00b7 open: boundary=61270 nonmanifold=28 degenerate=2",
       "status": "done"
     },
     "fig_boss_morvath": {
@@ -324,7 +324,7 @@
       "route": "figure-rebake-38k",
       "decimate_s": 24.7,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/fig_boss_morvath.glb",
-      "stats": "2.36 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "2.36 MB \u00b7 36.9k tris \u00b7 open: boundary=9082 nonmanifold=577 degenerate=3",
       "status": "done"
     },
     "fig_boss_vexis": {
@@ -338,7 +338,7 @@
       "route": "figure-rebake-38k",
       "decimate_s": 25.2,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/fig_boss_vexis.glb",
-      "stats": "2.77 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "2.77 MB \u00b7 34.9k tris \u00b7 open: boundary=23165 nonmanifold=298 degenerate=6",
       "status": "done"
     },
     "fig_boss_kaelthar": {
@@ -352,7 +352,7 @@
       "route": "figure-rebake-38k",
       "decimate_s": 23.1,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/fig_boss_kaelthar.glb",
-      "stats": "2.08 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "2.08 MB \u00b7 37.4k tris \u00b7 open: boundary=6502 nonmanifold=286 degenerate=7",
       "status": "done"
     },
     "fig_boss_harbinger": {
@@ -366,7 +366,7 @@
       "route": "figure-rebake-38k",
       "decimate_s": 25.5,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/fig_boss_harbinger.glb",
-      "stats": "1.68 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "1.68 MB \u00b7 37.4k tris \u00b7 open: boundary=5487 nonmanifold=172 degenerate=1",
       "status": "done"
     },
     "fig_npc_harlan": {
@@ -380,7 +380,7 @@
       "route": "figure-rebake-38k",
       "decimate_s": 26.3,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/fig_npc_harlan.glb",
-      "stats": "2.68 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "2.68 MB \u00b7 34.9k tris \u00b7 open: boundary=21543 nonmanifold=249 degenerate=2",
       "status": "done"
     },
     "fig_town_cat": {
@@ -394,7 +394,7 @@
       "route": "figure-rebake-38k-cz047",
       "decimate_s": 21.5,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/fig_town_cat.glb",
-      "stats": "2.28 MB, 38k tris, open shell (as other figures)",
+      "stats": "2.28 MB \u00b7 36.7k tris \u00b7 open: boundary=9921 nonmanifold=799 degenerate=3",
       "status": "done",
       "fix_cmd": "tools/blender_decimate_source.py --input /Users/gerth/GLocalLM/workspace/3d/fig_town_cat-20261203-065426.glb --output docs/asset-gate/overnight-2026-12-03/candidates/fig_town_cat.glb --target-tris 38000 --rebake --tex-size 2048 --cut-base --cut-z 0.047 --name fig_town_cat",
       "fixed_at": "2026-12-03"
@@ -410,7 +410,7 @@
       "route": "uv-preserve-25pct",
       "decimate_s": 5.5,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/bldg_village_cottage.glb",
-      "stats": "3.01 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "3.01 MB \u00b7 40.5k tris \u00b7 open: boundary=41073 nonmanifold=599 degenerate=3",
       "status": "done"
     },
     "bldg_market_stall": {
@@ -424,7 +424,7 @@
       "route": "uv-preserve-25pct",
       "decimate_s": 4.5,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/bldg_market_stall.glb",
-      "stats": "3.24 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "3.24 MB \u00b7 33.0k tris \u00b7 open: boundary=64389 nonmanifold=17 degenerate=2",
       "status": "done"
     },
     "bldg_town_fountain": {
@@ -438,7 +438,7 @@
       "route": "uv-preserve-25pct",
       "decimate_s": 4.6,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/bldg_town_fountain.glb",
-      "stats": "2.99 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "2.99 MB \u00b7 28.0k tris \u00b7 open: boundary=71894 nonmanifold=5 degenerate=1",
       "status": "done"
     },
     "bldg_west_gate": {
@@ -452,7 +452,7 @@
       "route": "uv-preserve-25pct",
       "decimate_s": 4.2,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/bldg_west_gate.glb",
-      "stats": "3.36 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "3.36 MB \u00b7 37.3k tris \u00b7 open: boundary=66179 nonmanifold=5 degenerate=1",
       "status": "done"
     },
     "bldg_cold_forge_ruin": {
@@ -466,7 +466,7 @@
       "route": "uv-preserve-25pct",
       "decimate_s": 4.2,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/bldg_cold_forge_ruin.glb",
-      "stats": "3.23 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "3.23 MB \u00b7 35.7k tris \u00b7 open: boundary=65992 nonmanifold=44 degenerate=6",
       "status": "done"
     },
     "bldg_highspire_archive": {
@@ -477,11 +477,12 @@
       "sculpt_rc": 0,
       "sculpt_s": 456.1,
       "raw_glb": "/Users/gerth/GLocalLM/workspace/3d/bldg_highspire_archive-20261203-081344.glb",
-      "route": "uv-preserve-25pct",
+      "route": "uv-preserve-43k",
       "decimate_s": 4.0,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/bldg_highspire_archive.glb",
-      "stats": "2.59 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
-      "status": "done"
+      "stats": "2.44 MB \u00b7 41.2k tris \u00b7 open: boundary=16920 nonmanifold=504 degenerate=3",
+      "status": "done",
+      "fix_cmd": "tools/blender_decimate_source.py --input /Users/gerth/GLocalLM/workspace/3d/bldg_highspire_archive-20261203-081344.glb --output docs/asset-gate/overnight-2026-12-03/candidates/bldg_highspire_archive.glb --target-tris 43000 --name bldg_highspire_archive"
     },
     "bldg_highspire_guildhall": {
       "concept_rc": 0,
@@ -494,7 +495,7 @@
       "route": "uv-preserve-25pct",
       "decimate_s": 4.1,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/bldg_highspire_guildhall.glb",
-      "stats": "2.89 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "2.89 MB \u00b7 38.7k tris \u00b7 open: boundary=35260 nonmanifold=908 degenerate=4",
       "status": "done"
     },
     "bldg_highspire_gate": {
@@ -505,11 +506,12 @@
       "sculpt_rc": 0,
       "sculpt_s": 556.0,
       "raw_glb": "/Users/gerth/GLocalLM/workspace/3d/bldg_highspire_gate-20261203-083159.glb",
-      "route": "uv-preserve-25pct",
+      "route": "uv-preserve-43k",
       "decimate_s": 4.0,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/bldg_highspire_gate.glb",
-      "stats": "2.77 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
-      "status": "done"
+      "stats": "2.59 MB \u00b7 40.2k tris \u00b7 open: boundary=21401 nonmanifold=859 degenerate=2",
+      "status": "done",
+      "fix_cmd": "tools/blender_decimate_source.py --input /Users/gerth/GLocalLM/workspace/3d/bldg_highspire_gate-20261203-083159.glb --output docs/asset-gate/overnight-2026-12-03/candidates/bldg_highspire_gate.glb --target-tris 43000 --name bldg_highspire_gate"
     },
     "bldg_thornwick_stilt_hut": {
       "concept_rc": 0,
@@ -522,7 +524,7 @@
       "route": "uv-preserve-25pct",
       "decimate_s": 6.0,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/bldg_thornwick_stilt_hut.glb",
-      "stats": "3.46 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "3.46 MB \u00b7 38.5k tris \u00b7 open: boundary=64743 nonmanifold=25 degenerate=5",
       "status": "done"
     },
     "bldg_thornwick_dock": {
@@ -536,7 +538,7 @@
       "route": "uv-preserve-25pct",
       "decimate_s": 4.2,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/bldg_thornwick_dock.glb",
-      "stats": "3.12 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "3.12 MB \u00b7 42.0k tris \u00b7 open: boundary=44341 nonmanifold=998 degenerate=1",
       "status": "done"
     },
     "bldg_cinderwatch_bastion": {
@@ -550,7 +552,7 @@
       "route": "uv-preserve-25pct",
       "decimate_s": 4.0,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/bldg_cinderwatch_bastion.glb",
-      "stats": "3.00 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "3.00 MB \u00b7 41.8k tris \u00b7 open: boundary=39531 nonmanifold=492 degenerate=18",
       "status": "done"
     },
     "bldg_cinderwatch_foundry": {
@@ -564,7 +566,7 @@
       "route": "uv-preserve-25pct",
       "decimate_s": 5.8,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/bldg_cinderwatch_foundry.glb",
-      "stats": "2.45 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "2.45 MB \u00b7 43.0k tris \u00b7 open: boundary=24908 nonmanifold=756 degenerate=5",
       "status": "done"
     },
     "env_pine_tree": {
@@ -575,12 +577,12 @@
       "sculpt_rc": 0,
       "sculpt_s": 1547.4,
       "raw_glb": "/Users/gerth/GLocalLM/workspace/3d/env_pine_tree-20261203-093122.glb",
-      "route": "remesh-solid004-42k",
+      "route": "remesh-solid004-fillbase-42k",
       "decimate_s": 4.5,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/env_pine_tree.glb",
-      "stats": "1.84 MB, 42k tris, watertight PASS",
+      "stats": "1.79 MB \u00b7 42.0k tris \u00b7 watertight",
       "status": "done",
-      "fix_cmd": "tools/blender_decimate_source.py --input /Users/gerth/GLocalLM/workspace/3d/env_pine_tree-20261203-093122.glb --output docs/asset-gate/overnight-2026-12-03/candidates/env_pine_tree.glb --target-tris 42000 --tex-size 1536 --image-quality 78 --cage 0.02 --remesh solid:0.004 --name env_pine_tree",
+      "fix_cmd": "tools/blender_decimate_source.py --input /Users/gerth/GLocalLM/workspace/3d/env_pine_tree-20261203-093122.glb --output docs/asset-gate/overnight-2026-12-03/candidates/env_pine_tree.glb --target-tris 42000 --tex-size 1536 --image-quality 78 --cage 0.02 --remesh solid:0.004 --fill-base 0.045 --name env_pine_tree",
       "fixed_at": "2026-12-03"
     },
     "env_swamp_willow": {
@@ -594,7 +596,7 @@
       "route": "uv-preserve-25pct",
       "decimate_s": 6.2,
       "candidate": "docs/asset-gate/overnight-2026-12-03/candidates/env_swamp_willow.glb",
-      "stats": "3.75 MB | FAIL /Users/gerth/Projects/elfstory-godot/docs/asset-gate/overnight-2026-12-03/c",
+      "stats": "3.75 MB \u00b7 44.9k tris \u00b7 open: boundary=60670 nonmanifold=32 degenerate=5",
       "status": "done"
     }
   }
