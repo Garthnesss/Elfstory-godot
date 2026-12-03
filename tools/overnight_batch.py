@@ -312,21 +312,37 @@ def render_pair(slug, raw_glb, cand_glb):
 
 
 def check_mesh_stats(cand_glb):
+    """'2.19 MB · 42.0k tris · watertight' or '... · open: boundary=.. nonmanifold=.. degenerate=..'.
+    The watertight line starts with the file path, so pick its counters out
+    rather than truncating the line (every row read 'FAIL /Users/...', Dec 3)."""
     if not cand_glb.is_file():
         return ""
     size_mb = cand_glb.stat().st_size / (1024 * 1024)
+    parts = [f"{size_mb:.2f} MB"]
+    try:
+        import struct
+        raw = cand_glb.read_bytes()
+        jlen = struct.unpack_from("<I", raw, 12)[0]
+        gl = json.loads(raw[20:20 + jlen])
+        tris = sum(gl["accessors"][pr["indices"]]["count"] // 3
+                   for m in gl["meshes"] for pr in m["primitives"] if "indices" in pr)
+        parts.append(f"{tris / 1000:.1f}k tris")
+    except Exception:
+        pass
     if WATERTIGHT.is_file():
         try:
             p = subprocess.run(
                 [str(BLENDER), "--background", "--python", str(WATERTIGHT), "--", str(cand_glb)],
                 capture_output=True, text=True, timeout=120,
             )
-            for line in (p.stdout + "\n" + p.stderr).splitlines():
-                if "tris" in line.lower() or "boundary" in line.lower() or "watertight" in line.lower():
-                    return f"{size_mb:.2f} MB | {line.strip()[:80]}"
+            for line in p.stdout.splitlines():
+                if " :: " in line and "boundary=" in line:
+                    counts = line.split(" :: ", 1)[1].split(" ", 1)[1]
+                    parts.append("watertight" if line.startswith("PASS") else f"open: {counts}")
+                    break
         except Exception:
             pass
-    return f"{size_mb:.2f} MB"
+    return " · ".join(parts)
 
 
 def build_contact_sheet(assets):
