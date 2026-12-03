@@ -128,7 +128,12 @@ def _list_checkpoints():
     ckpt_dir = COMFY_DIR / "models" / "checkpoints"
     if not ckpt_dir.is_dir():
         return []
-    return sorted(p.name for p in ckpt_dir.iterdir() if p.is_file() and p.suffix in (".safetensors", ".ckpt"))
+    return sorted(
+        p.name for p in ckpt_dir.iterdir()
+        if p.is_file()
+        and p.suffix in (".safetensors", ".ckpt")
+        and "audio" not in p.name.lower()
+    )
 
 
 def _upload_image(path: Path) -> str:
