@@ -35,6 +35,15 @@ def parse_args():
                    help="slice off a sculpted display base (miniature figures stand on the game's own plinth)")
     p.add_argument("--cut-z", type=float, default=-1.0,
                    help="with --cut-base: cut height as a fraction of model height (default: auto-detect)")
+    p.add_argument("--remesh", default="",
+                   help="rebuild the low mesh before decimating, for TRELLIS shells too fragmented or "
+                        "double-walled for Collapse (implies --rebake): 'octree:8' (dual-contour SHARP "
+                        "remesh at depth 8, then a voxel pass; keeps hard edges) or 'solid:0.004' (solidify every triangle "
+                        "then voxel-remesh at 0.004 of model height; smoother, for foliage fins)")
+    p.add_argument("--min-island", type=float, default=0.002,
+                   help="with --remesh: drop remeshed islands under this share of faces (voxel crumbs)")
+    p.add_argument("--cage", type=float, default=0.0,
+                   help="bake cage extrusion in metres (default 0.008, or 0.012 with --remesh)")
     return p.parse_args(argv)
 
 
@@ -61,6 +70,16 @@ def main():
         if o is not obj:
             bpy.data.objects.remove(o, do_unlink=True)
 
+    if a.remesh:
+        a.rebake = True
+        # TRELLIS stores most triangles unwelded; weld so islands and the
+        # high-poly bake target are one surface where they touch.
+        import bmesh
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        bm.to_mesh(obj.data)
+        bm.free()
     if a.cut_base:
         cut_base(obj, a.cut_z)
     before = sum(len(p.vertices) - 2 for p in obj.data.polygons)
@@ -69,6 +88,8 @@ def main():
         high = obj.copy()
         high.data = obj.data.copy()
         bpy.context.scene.collection.objects.link(high)
+    if a.remesh:
+        before = remesh(obj, a.remesh, a.min_island)
     mod = obj.modifiers.new("decimate", "DECIMATE")
     mod.decimate_type = "COLLAPSE"
     ratio = a.ratio
@@ -78,8 +99,21 @@ def main():
         raise SystemExit("give --ratio or --target-tris")
     a.ratio = ratio
     mod.ratio = ratio
-    mod.delimit = {"UV"}
+    if not a.remesh:
+        mod.delimit = {"UV"}
+    else:
+        # Remeshes are quads; untriangulated Collapse counts faces, not tris.
+        mod.use_collapse_triangulate = True
     bpy.ops.object.modifier_apply(modifier=mod.name)
+    if a.remesh:
+        # Collapse can leave a few zero-area slivers on a remesh (barrow, Dec 3).
+        import bmesh
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-6)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+        bm.to_mesh(obj.data)
+        bm.free()
     # Smooth only gentle angles: the stylized faceting is in the geometry,
     # and full smooth shading melts its ridges into soft creases.
     bpy.ops.object.shade_smooth_by_angle(angle=math.radians(35.0))
@@ -94,7 +128,8 @@ def main():
     if high is not None:
         for v in high.data.vertices:
             v.co -= shift
-        rebake(obj, high, a.tex_size)
+        cage = a.cage or (0.012 if a.remesh else 0.008)
+        rebake(obj, high, a.tex_size, cage)
     if a.name:
         obj.name = a.name
         obj.data.name = a.name
@@ -193,7 +228,78 @@ def cut_base(obj, frac):
     print(f"CUT_BASE removed {len(doomed)} faces of debris from {len(islands)} islands")
 
 
-def rebake(low, high, tex_size):
+def remesh(obj, spec, min_island):
+    """Rebuild the surface as one clean manifold. Collapse decimation shreds
+    TRELLIS meshes whose triangles are loose islands, double walls or
+    many-face fins (prop_shrine_v2, barrow grave, pine, Dec 3); on the
+    remeshed surface it behaves. Colour comes back from the untouched source
+    in the rebake. A plain voxel remesh is not enough: those shells have
+    inconsistent winding, so OpenVDB reads whole walls as inside-out and
+    drops them."""
+    import bmesh
+    kind, _, val = spec.partition(":")
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    zs = [v.co.z for v in obj.data.vertices]
+    h = max(zs) - min(zs)
+    if kind == "octree":
+        mod = obj.modifiers.new("remesh", "REMESH")
+        depth = int(val or 8)
+        mod.mode = "SHARP"
+        mod.octree_depth = depth
+        mod.use_remove_disconnected = False
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+        # The octree output is consistently wound but keeps non-manifold
+        # verts, which Collapse refuses to touch (stalled at ~49k of a 42k
+        # target); a voxel pass at the same resolution makes it manifold.
+        mod = obj.modifiers.new("remesh", "REMESH")
+        mod.mode = "VOXEL"
+        mod.voxel_size = max(obj.dimensions) / 2 ** depth
+        mod.adaptivity = 0.0
+    elif kind == "solid":
+        size = float(val or 0.004) * h
+        sol = obj.modifiers.new("solid", "SOLIDIFY")
+        sol.thickness = size
+        sol.offset = 0.0
+        bpy.ops.object.modifier_apply(modifier=sol.name)
+        mod = obj.modifiers.new("remesh", "REMESH")
+        mod.mode = "VOXEL"
+        mod.voxel_size = size
+        mod.adaptivity = 0.0
+    else:
+        raise SystemExit(f"--remesh: unknown mode {spec!r} (octree:N or solid:FRAC)")
+    mod.use_smooth_shade = False
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    seen = set()
+    islands = []
+    for f in bm.faces:
+        if f.index in seen:
+            continue
+        stack, comp = [f], []
+        seen.add(f.index)
+        while stack:
+            cur = stack.pop()
+            comp.append(cur)
+            for e in cur.edges:
+                for nf in e.link_faces:
+                    if nf.index not in seen:
+                        seen.add(nf.index)
+                        stack.append(nf)
+        islands.append(comp)
+    total = len(bm.faces)
+    doomed = [f for c in islands if len(c) < total * min_island for f in c]
+    bmesh.ops.delete(bm, geom=doomed, context="FACES")
+    bm.to_mesh(obj.data)
+    bm.free()
+    tris = sum(len(p.vertices) - 2 for p in obj.data.polygons)
+    print(f"REMESH {spec} -> {tris} tris, {len(islands)} islands, dropped {len(doomed)} crumb faces")
+    return tris
+
+
+def rebake(low, high, tex_size, cage=0.008):
     """--rebake: the generator's xatlas UVs are thousands of tiny islands;
     decimating across them smears neighbouring atlas colour into flecks
     (orange triangles on the platypus's grey back, Nov 21). Instead give
@@ -257,7 +363,7 @@ def rebake(low, high, tex_size):
         # The meshes nearly coincide (decimation moves verts ~mm), so a short
         # cage ray is enough and avoids picking up the far side of thin toes.
         bpy.ops.object.bake(type=kind, use_selected_to_active=True,
-                            cage_extrusion=0.008, max_ray_distance=0.016, margin=8, **kw)
+                            cage_extrusion=cage, max_ray_distance=2.0 * cage, margin=8, **kw)
 
     src_mats = [m for m in high.data.materials if m and m.use_nodes]
     bake_into(tex_r, "ROUGHNESS")
