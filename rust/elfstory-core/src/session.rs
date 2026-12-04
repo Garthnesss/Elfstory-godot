@@ -155,7 +155,7 @@ impl GameSession {
             turns_elapsed: 0,
             first_strike_ready: true,
             last_dir_x: Some(1),
-            companion: Some(companion),
+            companion: crate::run_rules::SPIRIT_COMPANIONS_ENABLED.then_some(companion),
         };
         let flags = WorldFlags {
             discovered_zones: vec![ZoneId::Oakhaven],
@@ -1546,6 +1546,15 @@ impl GameSession {
     }
 
     /// TS choice-condition gate (choices failing it are hidden).
+    /// A choice shows (and can be taken) when its condition holds and it
+    /// does not lead to a parked feature.
+    fn choice_offered(&self, c: &DialogueChoice) -> bool {
+        let parked = !crate::run_rules::SPIRIT_COMPANIONS_ENABLED
+            && (c.action == Some(DialogueAction::SwitchCompanion)
+                || c.extra_actions.contains(&DialogueAction::SwitchCompanion));
+        !parked && c.condition.as_ref().map(|k| self.condition_met(k)).unwrap_or(true)
+    }
+
     pub fn condition_met(&self, cond: &DialogueCondition) -> bool {
         if let Some(flag) = &cond.flag {
             let actual = self.flag_value(flag);
@@ -1632,7 +1641,7 @@ impl GameSession {
         let choices: Vec<Value> = node
             .choices
             .iter()
-            .filter(|c| c.condition.as_ref().map(|k| self.condition_met(k)).unwrap_or(true))
+            .filter(|c| self.choice_offered(c))
             .map(|c| {
                 let mut obj = json!({ "id": c.id, "label": c.label });
                 if let Some(chk) = &c.check {
@@ -1890,10 +1899,8 @@ impl GameSession {
         let Some(choice) = node.choices.iter().find(|c| c.id == choice_id).cloned() else {
             return SessionEvent::None;
         };
-        if let Some(cond) = &choice.condition {
-            if !self.condition_met(cond) {
-                return SessionEvent::None;
-            }
+        if !self.choice_offered(&choice) {
+            return SessionEvent::None;
         }
         if let Some(check) = &choice.check {
             let pass = self.player.attributes.get(check.attribute) >= check.threshold;
@@ -2899,6 +2906,30 @@ mod tests {
         let all: String = sight.iter().map(|r| r.as_str().unwrap()).collect();
         assert!(all.contains('0') && all.contains('2'), "a dungeon starts mostly unseen");
         assert!(full["zone"]["enemies"].as_array().unwrap().iter().any(|e| e["visible"] == false));
+    }
+
+    #[test]
+    fn parked_companions_stay_out_of_new_games_dialogue_and_old_saves() {
+        assert!(!crate::run_rules::SPIRIT_COMPANIONS_ENABLED, "update this test when companions return");
+        let mut s = GameSession::new_game("Garth", StarterClass::Runecaster, 7);
+        assert!(s.player.companion.is_none());
+        for npc in ["vance", "kaelen"] {
+            s.active_dialogue = Some((npc.into(), "root".into()));
+            let ids: Vec<String> = s.dialogue_json()["choices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| c["id"].as_str().unwrap().to_string())
+                .collect();
+            assert!(!ids.iter().any(|id| id.contains("companion")), "{npc} still offers a swap: {ids:?}");
+            s.choose_dialogue(&format!("{npc}_companion")); // a stale id is refused
+            assert!(s.player.companion.is_none());
+        }
+        // A save from before the change keeps no companion once loaded.
+        let mut old = GameSession::new_game("Garth", StarterClass::Vanguard, 7);
+        old.player.companion = Some(crate::combat_turn::make_companion(CompanionKind::SilverwindLynx, 1, 1, 1));
+        let loaded = GameSession::from_bundle(&old.to_bundle(0)).unwrap();
+        assert!(loaded.player.companion.is_none());
     }
 
     #[test]

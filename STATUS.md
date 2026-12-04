@@ -23,6 +23,7 @@ Launch with `gdp play godot`. One sitting, one question.
 ### Decided
 - **2026-11-25, Garth:** town rebuilding stays, as an option; only the starting layout was meant to change. So Pitch C is the starting Oakhaven, the three lots and the growth buildings moved to fit it, and no quest or the ending needs a rebuild. Because the forge can be rebuilt again, Torin starts at his cold ruin (Pitch C lit it from turn one). Old saves move to the new lots on load.
 - **2026-11-30, Garth:** the unplayed cap does not block new work.
+- **2026-12-03, Garth:** spirit companions are parked for a later milestone ("too much right now"). `run_rules::SPIRIT_COMPANIONS_ENABLED = false`: no companion in new games, old saves drop theirs, swap choice hidden. The HUD was tidied in the same pass. Audit and before/after captures: `docs/audit-2026-12-03/AUDIT.md`.
 
 ### Needs Garth's decision
 - **Shops never restock.** Buying now removes the item (the web rule; before, shelves were infinite). Potions are therefore finite per merchant. Restock on each alive return is a small change if you want it.
