@@ -17,6 +17,17 @@ uniform vec3 cam_pos = vec3(0.0, 30.0, 14.0); // real camera, also used in the s
 uniform float cut_radius = 1.8;
 uniform vec4 cap_tint : source_color = vec4(0.16, 0.15, 0.19, 1.0);
 
+// Stone textures (dungeon floors in DungeonLook.LIT_FLOORS). Boxes are
+// axis-aligned, so each face projects from world space along its own axis
+// (top: xz, sides: zy or xy), with a hand-built tangent basis for the normal map.
+uniform float stone_on = 0.0;
+uniform sampler2D stone_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D stone_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D stone_rough : hint_roughness_r, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float stone_scale = 0.4;    // texture repeats per world unit
+uniform float stone_gain = 2.0;     // texture * tile colour * gain
+uniform float stone_normal_depth = 0.8;
+
 uniform float fog_on = 0.0;
 uniform sampler2D fog_tex : filter_linear, repeat_disable;
 uniform sampler2D fog_exact : filter_nearest, repeat_disable;
@@ -96,7 +107,25 @@ void fragment() {
 	bool top = local_nrm.y > 0.5;
 	vec2 face_uv = top ? world_pos.xz : (abs(local_nrm.x) > 0.5 ? world_pos.zy : world_pos.xy);
 	float mott = fbm(face_uv * 2.6 + tile_origin.xz * 0.13);
-	base *= mix(0.86, 1.1, mott);
+	float rough = 0.92;
+	vec3 stone_n = vec3(0.0);
+	if (stone_on > 0.5) {
+		// Sides: image up is world up. Tops: world xz.
+		vec2 suv = (top ? world_pos.xz : vec2(face_uv.x, -face_uv.y)) * stone_scale;
+		vec3 stex = texture(stone_albedo, suv).rgb * stone_gain;
+		// Wall tops stay quiet: mostly flat paint, a hint of the stone.
+		base *= (top && courses > 0.5) ? mix(vec3(0.85), stex, 0.35) : stex;
+		base *= mix(0.94, 1.04, mott); // keep a little painted variation
+		rough = texture(stone_rough, suv).r;
+		vec3 tn = texture(stone_normal, suv).rgb * 2.0 - 1.0;
+		tn.xy *= stone_normal_depth;
+		vec3 N = normalize(local_nrm);
+		vec3 T = top ? vec3(1.0, 0.0, 0.0) : (abs(N.x) > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0));
+		vec3 B = top ? vec3(0.0, 0.0, 1.0) : vec3(0.0, -1.0, 0.0);
+		stone_n = normalize(T * tn.x + B * tn.y + N * tn.z);
+	} else {
+		base *= mix(0.86, 1.1, mott);
+	}
 
 	// Rim: distance to the nearest edge of the face, in world units.
 	vec3 half_ext = box_scale * 0.5;
@@ -116,7 +145,7 @@ void fragment() {
 		// Dark foot where the side meets the floor (fake contact shadow).
 		float foot = smoothstep(0.0, 0.55, world_pos.y);
 		base *= mix(0.55, 1.0, foot);
-		if (courses > 0.5) {
+		if (courses > 0.5 && stone_on < 0.5) {
 			float fy = world_pos.y * 2.2;
 			float row = floor(fy);
 			float av = ((abs(local_nrm.x) > 0.5 ? world_pos.z : world_pos.x) + mod(row, 2.0) * 0.45) * 1.1;
@@ -157,7 +186,10 @@ void fragment() {
 	float seen = max(seen_at(mix(tile_origin.xz, world_pos.xz, 0.5)), 0.22 * fog_on);
 	base = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))) * vec3(0.42, 0.45, 0.58), base, smoothstep(0.40, 0.95, seen)) * smoothstep(0.0, 0.4, seen);
 	ALBEDO = base;
-	ROUGHNESS = 0.92;
+	ROUGHNESS = rough;
 	SPECULAR = 0.25;
+	if (stone_on > 0.5 && !(top && interior > 0.5)) {
+		NORMAL = normalize((VIEW_MATRIX * vec4(stone_n, 0.0)).xyz);
+	}
 	}
 }

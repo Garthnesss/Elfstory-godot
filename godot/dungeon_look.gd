@@ -33,6 +33,22 @@ static func applies(zone_id: String) -> bool:
 	return zone_id in LIT_FLOORS
 
 
+## Stone textures for the terrain material: wall set on the tall MultiMesh,
+## floor set on the flat one. Asset Gate: docs/asset-gate/dungeon1-stone-2026-12-03/.
+static func apply_stone(mat: ShaderMaterial, tall: bool) -> void:
+	var set_name := "d1_wall" if tall else "d1_floor"
+	var dir := "res://assets/textures/dungeon_1/"
+	var alb := load(dir + set_name + "_albedo.webp") as Texture2D
+	if alb == null:
+		return
+	mat.set_shader_parameter("stone_on", 1.0)
+	mat.set_shader_parameter("stone_albedo", alb)
+	mat.set_shader_parameter("stone_normal", load(dir + set_name + "_normal.webp") as Texture2D)
+	mat.set_shader_parameter("stone_rough", load(dir + set_name + "_roughness.webp") as Texture2D)
+	mat.set_shader_parameter("stone_scale", 0.3 if tall else 0.34)
+	mat.set_shader_parameter("stone_gain", 2.3)
+
+
 func setup(parent: Node3D) -> void:
 	root = Node3D.new()
 	root.name = "DungeonLook"

@@ -922,6 +922,8 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 	mmi.multimesh = mm
 	var mat := ShaderMaterial.new()
 	mat.shader = TILE_SHADER
+	if DungeonLook.applies(zone_id):
+		DungeonLook.apply_stone(mat, tall)
 	if tall:
 		mat.set_shader_parameter("courses", 1.0)
 		mat.set_shader_parameter("cutaway", 1.0)
