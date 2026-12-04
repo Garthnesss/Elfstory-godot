@@ -112,9 +112,11 @@ void fragment() {
 	if (stone_on > 0.5) {
 		// Sides: image up is world up. Tops: world xz.
 		vec2 suv = (top ? world_pos.xz : vec2(face_uv.x, -face_uv.y)) * stone_scale;
-		vec3 stex = texture(stone_albedo, suv).rgb * stone_gain;
+		// Value from the texture, hue from the approved palette (COLOR).
+		vec3 sraw = texture(stone_albedo, suv).rgb;
+		vec3 stex = mix(vec3(dot(sraw, vec3(0.3, 0.59, 0.11))), sraw, 0.35) * stone_gain;
 		// Wall tops stay quiet: mostly flat paint, a hint of the stone.
-		base *= (top && courses > 0.5) ? mix(vec3(0.85), stex, 0.35) : stex;
+		base *= (top && courses > 0.5) ? mix(vec3(1.15), stex, 0.3) : stex;
 		base *= mix(0.94, 1.04, mott); // keep a little painted variation
 		rough = texture(stone_rough, suv).r;
 		vec3 tn = texture(stone_normal, suv).rgb * 2.0 - 1.0;

@@ -45,8 +45,9 @@ static func apply_stone(mat: ShaderMaterial, tall: bool) -> void:
 	mat.set_shader_parameter("stone_albedo", alb)
 	mat.set_shader_parameter("stone_normal", load(dir + set_name + "_normal.webp") as Texture2D)
 	mat.set_shader_parameter("stone_rough", load(dir + set_name + "_roughness.webp") as Texture2D)
-	mat.set_shader_parameter("stone_scale", 0.3 if tall else 0.34)
-	mat.set_shader_parameter("stone_gain", 2.3)
+	mat.set_shader_parameter("stone_scale", 0.3 if tall else 0.2)
+	mat.set_shader_parameter("stone_gain", 2.0)
+	mat.set_shader_parameter("stone_normal_depth", 0.55)
 
 
 func setup(parent: Node3D) -> void:
