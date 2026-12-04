@@ -1,0 +1,65 @@
+# Handoff: make the dungeons look like dungeons (2026-12-03)
+
+**Goal (Garth):** the dungeons should look like dungeons, and look good. Today a floor reads as grey-blue boxes on a black void. Oakhaven, by contrast, already looks finished.
+
+Look at `docs/audit-2026-12-03/before_dungeon.png` and `after_dungeon.png` (the HUD changed between them, the dungeon did not).
+
+## How a dungeon is drawn now
+- **Terrain:** `godot/Main.gd`, the terrain build around lines 540–660.
+  - Every tile is a box in one of two MultiMeshes: flat (floor) and tall (walls, pillars, torches; heights are in `TALL_HEIGHTS`, near the top of the file). Both are made by `make_multimesh`.
+  - Colour comes from `tile_color()` (around line 930).
+  - Everything is shaded by `godot/tile.gdshader`. It draws procedural stone courses on wall sides (`courses`), the camera cutaway dither around the player (`cutaway`, `cut_radius`, `cap_tint`), and fog of war (`fog_tex`, `fog_exact`).
+  - There are no texture maps: `godot/assets/textures/` is empty.
+- **Mood:** `ZONE_MOODS` (around line 477) sets ambient light, fog colour and density, and wall tint for each zone. Underground, the background is a flat colour with no sky.
+- **Light:** an orange `player_torch` OmniLight follows the player indoors (around line 274). `torch` tiles exist, but they are just boxes.
+- **Props:** 10 sculpted dungeon props in `godot/assets/models/props/` (chest, pillar, altar, forge, lore tablet, shrine, barrels, barrow grave, frost crystals, herb node). They are wired in by commit `791f2c4`.
+- **Floors:** the generator is `rust/elfstory-core/src/world.rs`, `generate_dungeon_floor_impl` (46×32 tiles). Each floor has a theme name, such as "Moss-Sunken Reliquary · Blight Spore Pools" or "Frost-Bound Ossuary · Cantor Crypt & Frost Vents". Those themes are the obvious hook for a look per floor.
+
+## Rules that hold
+- **Presentation only.** All of this is Godot. Don't change game rules in Rust. Reading the generator to learn the layout or theme is fine, and so is exposing a theme or tag in the snapshot if you need one.
+- **Performance budget.** STATUS.md measured the dungeon at about 0.20M triangles, 65 draw calls and about 1.5 ms per turn. Keep it in that range: use MultiMesh or instancing, a few shadowed lights, no light per torch tile with shadows on.
+- **Generated assets** follow `AGENTS.md` and `docs/asset-generation-pipeline.md`.
+  - Stone and floor textures are Track A: `tools/comfy_runner.py --mode pbr-texture` (1024px seamless).
+  - Run one generation job at a time, queued through `tools/genq.py`.
+  - Every shipped asset needs Asset Gate evidence in `docs/asset-gate/`, a row in `docs/asset_provenance.csv`, and Garth's approval. Never approve your own work.
+- **Concept art** goes to Google Drive (jargoe, `My Drive/ElfStory/docs/concepts/`). `docs/concepts/` is git-ignored for new files.
+- **Verify** with `tools/pipeline/godot_verify.sh godot` (run `cd rust && cargo build` first) and `tools/build_app.sh --smoke`, because `Main.gd` changes.
+
+## How to see your work
+- **Capture any floor without playing:**
+  ```bash
+  /Applications/Godot.app/Contents/MacOS/Godot --path godot -- --elfstory-capture=/abs/shot.png --elfstory-warp=dungeon_1
+  ```
+  Add `,x,y` to the warp for a spot, `--elfstory-chase` for the chase camera, and `--elfstory-unlit` for flat light.
+  Use `dungeon_1` and `dungeon_2` for the first two floors (the main descent's zones are `dungeon_N`).
+- **Play by key presses:** `docs/audit-2026-12-03/playtest_bot.gd.txt`.
+  - It plays the real `Main.tscn` with keypresses and saves screenshots.
+  - Copy it to a `.gd` outside the repo and run it with `--script`.
+  - Pass `-- --elfstory-save-dir=<scratch>`, so it never touches Garth's saves.
+- **Before/after:** show Garth a pair for each step, from the same spot.
+
+## Ideas, roughly cheapest and highest-payoff first
+1. **Light and atmosphere.**
+   - Darker ambient, so the torch pool does the work.
+   - Warm wall torches with flicker, limited to a few lights with shadows.
+   - Light volumetric fog and dust motes, and tuned SSAO and glow for each floor's mood.
+2. **Stone that reads as stone.**
+   - Triplanar PBR (albedo, normal, roughness) in `tile.gdshader` for walls and floors, generated as Track A textures.
+   - Floor variation: cracked flagstones, moss and puddles on Reliquary floors, frost on Ossuary floors.
+3. **Shape.**
+   - Wall caps and chamfers, uneven wall heights and broken tops.
+   - Arches or doorframes at room exits, pillars along long halls, rubble at wall bases.
+   - Something under the void edge, so rooms don't float.
+4. **Set dressing.**
+   - Scatter the existing props by floor theme. Add banners, chains, bones, cobwebs and braziers where they fit.
+   - The art target is crisp stylized low-poly (`docs/ART_BIBLE.md`, `PROJECT_TRUTH.md`).
+5. **A look per floor.** Each floor theme gets its own palette, fog, texture set and prop set.
+
+Start with 1 and 2 on `dungeon_1`. Get Garth's yes on that look before rolling it out to the other floors.
+
+## Known context
+- Pet companions are switched off (`run_rules::SPIRIT_COMPANIONS_ENABLED = false`).
+- The HUD was tidied on Dec 3.
+- Open audit findings are in `docs/audit-2026-12-03/AUDIT.md`. These matter to this work:
+  - Frame hitches up to about 286 ms (#3). Don't add to them, and check whether new assets need warming up.
+  - Name tags clutter town (#10). That's town only.

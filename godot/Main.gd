@@ -15,6 +15,7 @@ const TILE_SHADER: Shader = preload("res://tile.gdshader")
 const Grass := preload("res://grass.gd")
 const OakhavenDiorama := preload("res://oakhaven_diorama.gd")
 const Look := preload("res://look.gd")
+const DungeonLook := preload("res://dungeon_look.gd")
 ## Zones whose "floor" tiles grow meadow grass + wildflowers (grass.gd).
 const GRASS_ZONES := ["oakhaven", "overworld"]
 const MOVE_REPEAT := 0.16 # held-key step interval, seconds
@@ -180,6 +181,7 @@ var ui_audio: AudioStreamPlayer
 var music_player: AudioStreamPlayer
 var current_music_key := ""
 var player_torch: OmniLight3D
+var dungeon_look := DungeonLook.new()
 var action_bar_panel: PanelContainer
 var prompt_pill_panel: PanelContainer
 var prompt_pill_label: Label
@@ -278,6 +280,7 @@ func _ready() -> void:
 	player_torch.omni_attenuation = 1.4
 	player_torch.visible = false
 	add_child(player_torch)
+	dungeon_look.setup(self)
 	UiKit.on_click = func() -> void: play_sfx("ui_click")
 
 	session = ElfStorySession.new()
@@ -372,6 +375,7 @@ func refresh() -> void:
 		rebuild_world()
 	elif fog.texture != null:
 		_bind_fog()
+	dungeon_look.update_sight(zone)
 	refresh_entities()
 	actions_since_save += 1
 	if actions_since_save >= AUTOSAVE_EVERY:
@@ -517,6 +521,11 @@ func apply_zone_mood(zone_id: String) -> void:
 	env.background_color = (m[5] as Color).darkened(0.72)
 	if player_torch != null:
 		player_torch.visible = not is_outdoor
+		if dungeon_look.root != null:
+			dungeon_look.apply_env(zone_id, env, sun, player_torch)
+	if DungeonLook.applies(zone_id):
+		mood_floor = DungeonLook.FLOOR_COLOR
+		mood_wall = DungeonLook.WALL_COLOR
 	_sync_music(zone_id)
 
 
@@ -605,6 +614,8 @@ func rebuild_world() -> void:
 
 	var flat_mm := make_multimesh(flat_items, false, is_town, zid)
 	if flat_mm != null:
+		if DungeonLook.applies(zid):
+			flat_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # the ground casts nothing visible
 		terrain_root.add_child(flat_mm)
 	var tall_mm := make_multimesh(tall_items, true, is_town, zid)
 	if tall_mm != null:
@@ -649,6 +660,7 @@ func rebuild_world() -> void:
 		var plat_scene := ResourceLoader.load("res://assets/models/oakhaven_platypus.glb") as PackedScene
 		OakhavenDiorama.build(landmarks_root, tiles, oak_scene, plat_scene, forge_lights)
 	_build_story_props(zone)
+	dungeon_look.build(tiles, zid)
 	_bind_fog()
 
 
@@ -894,9 +906,14 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 		var bed := 1.0 if kind == "water" else 0.0
 		var gap := 1.0 if ((grass_zone and kind == "floor") or enclosed > 0.0 or bed > 0.0) else 0.97
 		var basis := Basis.from_scale(Vector3(gap, h, gap))
+		var c := tile_color(kind, is_town, zone_id, ix, iy)
+		if tall and kind == "torch" and DungeonLook.applies(zone_id):
+			# A slim stone post; DungeonLook puts the brazier and flame on top.
+			h = DungeonLook.POST_HEIGHT
+			basis = Basis.from_scale(Vector3(DungeonLook.POST_WIDTH, h, DungeonLook.POST_WIDTH))
+			c = DungeonLook.WALL_COLOR.darkened(0.25)
 		var origin := Vector3(float(ix), elev + bottom + h * 0.5, float(iy))
 		mm.set_instance_transform(i, Transform3D(basis, origin))
-		var c := tile_color(kind, is_town, zone_id, ix, iy)
 		if _as_bool(it.get("used", false)):
 			c = c.darkened(0.45) # looted chest / spent brazier / attuned waystone
 		mm.set_instance_color(i, c)
@@ -908,6 +925,8 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 	if tall:
 		mat.set_shader_parameter("courses", 1.0)
 		mat.set_shader_parameter("cutaway", 1.0)
+		if DungeonLook.applies(zone_id):
+			mat.set_shader_parameter("cap_tint", DungeonLook.CAP_TINT)
 		cutaway_mat = mat
 	fog_mats.append(mat)
 	mmi.material_override = mat
@@ -2122,7 +2141,9 @@ func update_camera(delta: float) -> void:
 	if player_node == null:
 		return
 	var target := player_node.position # entities_root sits at the origin
-	if player_torch != null and player_torch.visible:
+	if player_torch != null and player_torch.visible and dungeon_look.active:
+		dungeon_look.tick(delta, target, Vector3(0.0, 0.0, 1.0).rotated(Vector3.UP, cam_yaw), player_torch)
+	elif player_torch != null and player_torch.visible:
 		player_torch.position = target + Vector3(0.0, 1.85, 0.0)
 		player_torch.light_energy = 2.3 + sin(Time.get_ticks_msec() * 0.008) * 0.16
 	if not camera_snapped:
