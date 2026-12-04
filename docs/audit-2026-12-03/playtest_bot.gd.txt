@@ -1,0 +1,328 @@
+extends SceneTree
+@warning_ignore_start("unsafe_property_access", "unsafe_method_access", "unsafe_call_argument", "untyped_declaration", "inferred_declaration", "unsafe_cast", "return_value_discarded", "integer_division")
+
+## Keyboard-level playtest bot: runs the real Main scene, presses keys like a
+## player (plus click-to-walk via the same auto_goal a click sets), saves
+## screenshots and logs what happened. Never warps or uses debug calls.
+
+const OUT := "/private/tmp/claude-501/s/984596563779/scratchpad/bot/out/"
+var main: Node
+var shot_n := 0
+var frame_max_ms := 0.0
+var frame_spikes := 0
+var last_t := 0
+var events: Array[String] = []
+var deaths := 0
+var turns := 0
+var max_turns := 900
+
+
+func _initialize() -> void:
+	DirAccess.make_dir_recursive_absolute(OUT)
+	var packed: PackedScene = load("res://Main.tscn")
+	main = packed.instantiate()
+	root.add_child(main)
+	_run.call_deferred()
+
+
+func _process(_d: float) -> bool:
+	var now := Time.get_ticks_usec()
+	if last_t > 0:
+		var ms := (now - last_t) / 1000.0
+		if ms > frame_max_ms:
+			frame_max_ms = ms
+		if ms > 50.0:
+			frame_spikes += 1
+	last_t = now
+	return false
+
+
+func note(s: String) -> void:
+	print("BOT ", s)
+	events.append(s)
+
+
+func frames(n: int) -> void:
+	for i: int in n:
+		await process_frame
+
+
+func shot(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	shot_n += 1
+	var p := OUT + "%02d_%s.png" % [shot_n, name]
+	root.get_viewport().get_texture().get_image().save_png(p)
+	print("BOT SHOT ", p)
+
+
+func key(code: Key) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.keycode = code
+	e.pressed = true
+	Input.parse_input_event(e)
+	await process_frame
+	var u := InputEventKey.new()
+	u.physical_keycode = code
+	u.keycode = code
+	u.pressed = false
+	Input.parse_input_event(u)
+	await frames(3)
+
+
+func st() -> Dictionary:
+	return JSON.parse_string(str(main.session.call("state_json"))) as Dictionary
+
+
+func pl() -> Dictionary:
+	return st()["player"] as Dictionary
+
+
+func zone() -> Dictionary:
+	return st()["zone"] as Dictionary
+
+
+func pos() -> Vector2i:
+	var p := pl()
+	return Vector2i(int(p["x"]), int(p["y"]))
+
+
+func travel(goal: Vector2i, limit_frames: int = 900) -> void:
+	main.set("auto_goal", goal)
+	main.set("auto_kind", "travel")
+	var f := 0
+	while str(main.get("auto_kind")) != "" and f < limit_frames:
+		await process_frame
+		f += 1
+	await frames(5)
+
+
+func log_tail(n: int) -> Array:
+	var l: Array = st().get("log", []) as Array
+	return l.slice(maxi(0, l.size() - n))
+
+
+func modal() -> bool:
+	return bool(main.call("modal_open"))
+
+
+func _run() -> void:
+	await frames(90)
+	await shot("title")
+	var ts: Object = main.get("title_screen")
+	if ts == null:
+		note("no title screen shown")
+	else:
+		ts.call("_select_slot", 2)
+		ts.call("_select_class", "Vanguard")
+		await frames(5)
+		await shot("title_slot2")
+		ts.call("_on_start")
+		await frames(5)
+		if main.get("title_screen") != null:
+			ts.call("_on_start") # occupied slot confirm
+	await frames(60)
+	await shot("oakhaven_start")
+	var s0 := st()
+	note("start zone=%s hint=%s" % [str((s0["zone"] as Dictionary)["id"]), str(s0.get("interactHint"))])
+	note("tracker=" + str(s0.get("questTracker")).substr(0, 400))
+
+	# --- Screens a new player would open -----------------------------------
+	for pair: Array in [[KEY_I, "pack"], [KEY_J, "journal"], [KEY_T, "town"], [KEY_K, "skills"], [KEY_ESCAPE, "pause"]]:
+		await key(pair[0] as Key)
+		await frames(20)
+		await shot("screen_" + str(pair[1]))
+		await key(KEY_ESCAPE)
+		await frames(10)
+		if modal():
+			note("screen %s did not close on Esc" % str(pair[1]))
+			await key(KEY_ESCAPE)
+
+	# --- Talk to Vance (the tracker's first target) ------------------------
+	var vance := Vector2i(-1, -1)
+	for n: Variant in zone()["npcs"] as Array:
+		var nd: Dictionary = n
+		if str(nd["id"]) == "vance":
+			vance = Vector2i(int(nd["x"]), int(nd["y"]))
+	note("vance at %s, player at %s" % [vance, pos()])
+	await travel(vance + Vector2i(0, 1))
+	note("after travel player at %s hint=%s" % [pos(), str(st().get("interactHint"))])
+	await key(KEY_F)
+	await frames(20)
+	await shot("dialogue_vance_1")
+	var dj: Variant = JSON.parse_string(str(main.session.call("dialogue_json")))
+	var guard := 0
+	while dj is Dictionary and guard < 8:
+		var d: Dictionary = dj
+		var choices: Array = d.get("choices", []) as Array
+		var labels: Array = []
+		for c: Variant in choices:
+			labels.append(str((c as Dictionary).get("text", (c as Dictionary).get("label", "?"))).substr(0, 60))
+		note("dialogue: %s | choices=%s" % [str(d.get("text", "")).substr(0, 160), labels])
+		# Prefer a choice that starts/accepts a quest.
+		var pick := 0
+		for i: int in choices.size():
+			var cd: Dictionary = choices[i]
+			var idt := str(cd.get("id", ""))
+			if idt.contains("accept") or idt.contains("start"):
+				pick = i
+				break
+		if choices.is_empty():
+			break
+		await key(KEY_1 + pick as Key)
+		await frames(15)
+		guard += 1
+		dj = JSON.parse_string(str(main.session.call("dialogue_json")))
+	await shot("after_vance")
+	if modal():
+		await key(KEY_ESCAPE)
+	note("tracker after vance=" + str(st().get("questTracker")).substr(0, 300))
+
+	# --- Into the reliquary ------------------------------------------------
+	var stairs := _find_tile("stair")
+	note("stairs tiles in town: %s" % [stairs])
+	if stairs.size() > 0:
+		await travel(stairs[0])
+	await frames(30)
+	note("zone now %s" % str(zone()["id"]))
+	await shot("dungeon_enter")
+
+	# --- Play the dungeon --------------------------------------------------
+	var hp_low := 9999
+	var last_zone := str(zone()["id"])
+	var next_shot := 60
+	while turns < max_turns:
+		turns += 1
+		var s := st()
+		var p: Dictionary = s["player"]
+		var hp := int(p["hp"])
+		hp_low = mini(hp_low, hp)
+		var z: Dictionary = s["zone"]
+		if str(z["id"]) != last_zone:
+			note("turn %d zone %s -> %s" % [turns, last_zone, str(z["id"])])
+			last_zone = str(z["id"])
+			await frames(20)
+			await shot("zone_" + last_zone)
+		if main.get("death_panel") != null and (main.get("death_panel") as Control).visible:
+			deaths += 1
+			note("DEATH at turn %d: %s" % [turns, str(log_tail(4))])
+			await shot("death")
+			await key(KEY_ENTER)
+			if deaths >= 2:
+				break
+			continue
+		if modal():
+			var dj2: Variant = JSON.parse_string(str(main.session.call("dialogue_json")))
+			note("modal open at turn %d dialogue=%s" % [turns, str(dj2).substr(0, 200)])
+			await shot("modal_%d" % turns)
+			if dj2 is Dictionary and ((dj2 as Dictionary).get("choices", []) as Array).size() > 0:
+				await key(KEY_1)
+			else:
+				await key(KEY_ESCAPE)
+			continue
+		if turns >= next_shot:
+			next_shot += 120
+			await shot("play_t%d" % turns)
+		# Heal when low.
+		if hp * 3 < int((s["derived"] as Dictionary)["maxHp"]):
+			await key(KEY_H)
+		var me := Vector2i(int(p["x"]), int(p["y"]))
+		var foe := _nearest_enemy(z, me)
+		if foe.x > -900:
+			var dd := foe - me
+			if absi(dd.x) + absi(dd.y) == 1:
+				# Use the hotbar skill sometimes, else bump.
+				var hb: Array = s.get("hotbar", []) as Array
+				if turns % 4 == 0 and hb.size() > 0 and hb[0] is Dictionary and bool((hb[0] as Dictionary).get("ready", false)):
+					await key(KEY_1)
+					await key(KEY_F)
+				else:
+					await key(_dir_key(dd))
+			else:
+				await _key_step_toward(foe, me)
+		else:
+			# Pick up / interact if something is here, else auto-explore.
+			main.set("auto_kind", "explore")
+			await frames(10)
+			if str(main.get("auto_kind")) == "":
+				# explore stopped: maybe done; look for down stairs
+				var downs := _find_tile("stairs_down")
+				if downs.is_empty():
+					downs = _find_tile("down")
+				if not downs.is_empty() and turns % 20 == 0:
+					note("turn %d explore idle, heading to %s; last=%s" % [turns, downs[0], str(log_tail(1))])
+					await travel(downs[0], 600)
+				elif turns % 40 == 0:
+					note("turn %d explore idle: %s" % [turns, str(log_tail(2))])
+			main.set("auto_kind", "")
+	var fp := pl()
+	note("END turns=%d deaths=%d hp=%s/%s lvl=%s xp=%s gold=%s zone=%s hp_low=%d" % [turns, deaths, str(fp.get("hp")), str((st()["derived"] as Dictionary)["maxHp"]), str(fp.get("level")), str(fp.get("xp")), str(fp.get("gold")), str(zone()["id"]), hp_low])
+	note("frame max %.1f ms, spikes>50ms %d" % [frame_max_ms, frame_spikes])
+	note("log tail: " + str(log_tail(12)))
+	await shot("end")
+	await key(KEY_I)
+	await frames(15)
+	await shot("end_pack")
+	quit(0)
+
+
+var stuck := 0
+func _key_step_toward(goal: Vector2i, me: Vector2i) -> void:
+	var opts: Array = []
+	for k: Key in [KEY_W, KEY_A, KEY_S, KEY_D]:
+		opts.append(k)
+	var dd := goal - me
+	var pref: Array = []
+	if absi(dd.x) >= absi(dd.y):
+		pref = [_dir_key(Vector2i(signi(dd.x), 0)), _dir_key(Vector2i(0, signi(dd.y)))]
+	else:
+		pref = [_dir_key(Vector2i(0, signi(dd.y))), _dir_key(Vector2i(signi(dd.x), 0))]
+	if stuck > 2:
+		pref.reverse()
+		pref.append(opts[turns % 4])
+	for k: Variant in pref:
+		var before := pos()
+		var t0 := int(pl().get("turnsElapsed", 0))
+		await key(k as Key)
+		if pos() != before or int(pl().get("turnsElapsed", 0)) != t0:
+			stuck = 0
+			return
+	stuck += 1
+
+
+func _dir_key(d: Vector2i) -> Key:
+	# Screen-relative keys; Main maps them through camera yaw. Use world move
+	# when the camera is default (yaw 0): W = -y.
+	if d.x > 0:
+		return KEY_D
+	if d.x < 0:
+		return KEY_A
+	if d.y > 0:
+		return KEY_S
+	return KEY_W
+
+
+func _nearest_enemy(z: Dictionary, me: Vector2i) -> Vector2i:
+	var best := Vector2i(-999, -999)
+	var bd := 9
+	for e: Variant in z.get("enemies", []) as Array:
+		var ed: Dictionary = e
+		if not bool(ed.get("visible", true)):
+			continue
+		var ep := Vector2i(int(ed["x"]), int(ed["y"]))
+		var dist := absi(ep.x - me.x) + absi(ep.y - me.y)
+		if dist < bd:
+			bd = dist
+			best = ep
+	return best
+
+
+func _find_tile(sub: String) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var tiles: Array = zone()["tiles"] as Array
+	for y: int in tiles.size():
+		var row: Array = tiles[y]
+		for x: int in row.size():
+			if str(row[x]).contains(sub):
+				out.append(Vector2i(x, y))
+	return out

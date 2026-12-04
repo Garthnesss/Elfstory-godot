@@ -6,6 +6,12 @@ use std::collections::HashMap;
 /// Chance that an ordinary kill drops something. Was 0.42 (Nov 16 retune).
 pub const NORMAL_KILL_DROP_CHANCE: f64 = 0.3;
 
+/// Spirit companions (the Silverwind Lynx / Starlight Owl that fight beside
+/// the hero) are parked for a later milestone (Garth, Dec 3, 2026): new games
+/// start without one, old saves drop theirs on load, and the swap choice is
+/// hidden. The code stays so the feature can come back by flipping this.
+pub const SPIRIT_COMPANIONS_ENABLED: bool = false;
+
 /// The last hand-authored floor of the main descent; deeper is the Abyss.
 pub const LAST_STORY_FLOOR: u32 = 5;
 
