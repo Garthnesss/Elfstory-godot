@@ -39,6 +39,8 @@ Standing route (crisp stylized, Tunic / Link's Awakening look):
 2. **Geometry by construction.** `tools/blender_arch_kit.py`: clean modular quads, 1,500–4,000 quads, beveled edges, weighted normals, < 500 KB `.glb`, bottom-center origin at Z = 0.
 3. **Never run TRELLIS.2 on straight-edged buildings** — it melts them.
 
+**Where concept art lives (ElfStory, Dec 3):** new concept sheets, seed variants and cutouts in `docs/concepts/` stay on this Mac and are kept in Google Drive (the jargoe account, `My Drive/ElfStory/docs/concepts/`, same paths as the repo). `.gitignore` keeps them out of git, so copy new ones into that folder. Git holds the shipped models and the `docs/asset-gate/` evidence.
+
 **Project note (ElfStory, Nov 21):** Garth found the flat-color arch-kit style "drastically bland" next to the textured concepts and switched ElfStory's buildings to the **textured TRELLIS originals at ~25% decimation** (same treatment as the oak). That is now ElfStory's shipping direction. Other projects: the arch-kit route stands unless Garth calls it per project.
 
 ## Hard guardrails
