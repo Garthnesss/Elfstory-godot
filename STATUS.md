@@ -58,6 +58,9 @@ Frame time on this Mac is about 5 ms either way; the savings matter on smaller m
 - Copied all canonical project truth, Nov 19 audit report, V2 Blender/ComfyUI pipeline tools (`tools/blender_arch_kit.py`, `tools/blender_retopo_bake.py`, `tools/comfy_runner.py`), `.agents/skills/oakhaven-asset-pipeline/SKILL.md`, all 4 V2-verified `.glb` models (`blacksmith.glb` `334 KB`, `mira_apothecary.glb` `391 KB`, `oakhaven_oak.glb` `350 KB`, `oakhaven_platypus.glb` `303 KB`), and all 14 portrait/backdrop `.jpg` assets.
 - Authored `AGENTS.md`, `ARCHITECTURE.md`, `ROADMAP.md`, and `HANDOFF.md` for seamless pickup by Muse Code or any adjacent AI agent.
 
+## Dungeon visuals (Dec 3, 2026)
+Branch `feat/dungeon-visuals-d1`. dungeon_1 has the torch-lit atmosphere pass (Garth approved the look). Stone textures (step 2) are in progress. Details and next steps: `docs/HANDOFF-dungeon-visuals-2026-12-03.md` → Progress.
+
 ## Next Action
 - Start **Milestone 1**: implement `rust/elfstory-core` (`rng`, `types`, `town`, `loot`, `skills`, `world`, `combat`, `save`) with `cargo test` green, then wire `rust/elfstory-gdext` to `godot/`.
 

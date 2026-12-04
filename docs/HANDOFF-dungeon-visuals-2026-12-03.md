@@ -1,5 +1,24 @@
 # Handoff: make the dungeons look like dungeons (2026-12-03)
 
+## Progress (read this first)
+Branch `feat/dungeon-visuals-d1` (pushed, no PR yet).
+
+- **Step 1, light and atmosphere: DONE, Garth approved the look (Dec 3).** Commit `bf29680`.
+  - Code: `godot/dungeon_look.gd` (new) + hooks in `Main.gd` (`dungeon_look.setup/apply_env/build/update_sight/tick`, slim torch posts in `make_multimesh`, floor MultiMesh casts no shadow).
+  - Gated by `DungeonLook.LIT_FLOORS = ["dungeon_1"]`. Rolling out = adding floors there, plus a per-theme palette (step 5).
+  - Budget held: dungeon_1 143k tris / 52 draws at spawn (was 134k / 51), 330k / 67 in the torch room at warp `dungeon_1,8,11` (was 334k / 64). Avg frame ~8.5 ms unchanged. Trick: player torch shadow is dual-paraboloid, sun shadow off on lit floors.
+  - Open: first-entry hitch looked slightly worse (worst early frame 60–117 ms vs 39–86 ms, noisy). Consider warming the dust/fog/shadow shaders.
+  - Evidence: `docs/dungeon-visuals/step1_dungeon1_before_after.png`.
+- **Step 2, stone textures: STARTED Dec 3.** Plan:
+  1. Generate two Track A sets with `tools/comfy_runner.py --mode pbr-texture` (it queues itself via genq): wall blocks and floor flagstones. Raw outputs in `docs/concepts/textures/dungeon_1/` (git-ignored; copy to Drive `My Drive/ElfStory/docs/concepts/textures/dungeon_1/`). Check `python3 tools/genq.py status` for whether they finished.
+  2. Asset Gate for each: evidence in `docs/asset-gate/`, row in `docs/asset_provenance.csv`, adversarial review by a different AI, Garth's approval. Nothing goes in `godot/assets/textures/` before that.
+  3. Then triplanar sampling in `godot/tile.gdshader` (albedo/normal/roughness, gated by a `stone_on` uniform set only for LIT_FLOORS). Keep the existing rim, foot, cutaway and fog-of-war logic; the procedural `courses` can stay as a fallback when textures are off.
+  4. Before/after captures from the same two spots, verify + smoke, Garth's yes.
+- **Capture helper used:** spots are `--elfstory-warp=dungeon_1` and `--elfstory-warp=dungeon_1,8,11`, each top-down and `--elfstory-chase`. Torch tiles on dungeon_1: (5,8), (3,14), (9,20).
+- **Perf probe used:** a `--script` SceneTree that instantiates `Main.tscn`, then reads `Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME` / `RENDER_TOTAL_PRIMITIVES_IN_FRAME` on frame 100 (`--max-fps 0 --disable-vsync`, plus the capture/warp args).
+- `gdp next godot`: play queue is at the limit (5/3), so presentation tuning only, no new features.
+
+
 **Goal (Garth):** the dungeons should look like dungeons, and look good. Today a floor reads as grey-blue boxes on a black void. Oakhaven, by contrast, already looks finished.
 
 Look at `docs/audit-2026-12-03/before_dungeon.png` and `after_dungeon.png` (the HUD changed between them, the dungeon did not).
