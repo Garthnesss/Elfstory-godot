@@ -59,7 +59,7 @@ Frame time on this Mac is about 5 ms either way; the savings matter on smaller m
 - Authored `AGENTS.md`, `ARCHITECTURE.md`, `ROADMAP.md`, and `HANDOFF.md` for seamless pickup by Muse Code or any adjacent AI agent.
 
 ## Dungeon visuals (Dec 3, 2026)
-Branch `feat/dungeon-visuals-d1`. dungeon_1 has the torch-lit atmosphere pass (Garth approved the look). Stone textures (step 2) are in progress. Details and next steps: `docs/HANDOFF-dungeon-visuals-2026-12-03.md` → Progress.
+Branch `feat/dungeon-visuals-d1`. dungeon_1 has the torch-lit atmosphere pass and triplanar stone textures (both approved by Garth, Dec 3 and Dec 4). The other floors are unchanged until rollout. Details and next steps: `docs/HANDOFF-dungeon-visuals-2026-12-03.md` → Progress.
 
 ## Next Action
 - Start **Milestone 1**: implement `rust/elfstory-core` (`rng`, `types`, `town`, `loot`, `skills`, `world`, `combat`, `save`) with `cargo test` green, then wire `rust/elfstory-gdext` to `godot/`.

@@ -35,4 +35,4 @@ Wall scale 0.3 repeats per unit, floor 0.2, gain 2.0, normal depth 0.55. Colour:
 9. LOW: normal maps are valid +Y and weak (derived from the albedo). No action.
 10. LOW: the README had pending fields. This update.
 After the fixes: `ingame_step1_reviewed_fixed.png` (step 1 / as reviewed / fixed, same spots). Checks rerun: verify ALL GREEN, smoke err=0. After the seam fix (Dec 4): `ingame_original_step1_step2_seamfix.png` and the updated close-up and spawn shots. Verify ALL GREEN, smoke err=0 again.
-**Garth:** picked the seeds (Dec 3). Approval to ship: pending.
+**Garth:** picked the seeds (Dec 3). **Approved to ship Dec 4** (seam-fixed v3; he chose not to have a second review).
