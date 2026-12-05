@@ -664,8 +664,8 @@ func rebuild_world() -> void:
 	# draw the town's buildings at their Oakhaven tile coordinates.
 	if is_oakhaven:
 		build_landmarks(placements)
-		var oak_scene := ResourceLoader.load("res://assets/models/oakhaven_oak.glb") as PackedScene
-		var plat_scene := ResourceLoader.load("res://assets/models/oakhaven_platypus.glb") as PackedScene
+		var oak_scene := town_scene("res://assets/models/oakhaven_oak.glb")
+		var plat_scene := town_scene("res://assets/models/oakhaven_platypus.glb")
 		OakhavenDiorama.build(landmarks_root, tiles, oak_scene, plat_scene, forge_lights)
 	_build_story_props(zone)
 	dungeon_look.build(tiles, zid)
@@ -1125,9 +1125,9 @@ func build_landmarks(placements: Array) -> void:
 		else:
 			var path := "res://assets/models/" + fname
 			if fname != "" and ResourceLoader.exists(path):
-				var packed: Resource = load(path)
-				if packed is PackedScene:
-					node = (packed as PackedScene).instantiate() as Node3D
+				var packed := town_scene(path)
+				if packed != null:
+					node = packed.instantiate() as Node3D
 					var aabb := scene_aabb(node)
 					var w := maxf(aabb.size.x, aabb.size.z)
 					if w > 0.01:
@@ -1165,6 +1165,20 @@ func build_landmarks(placements: Array) -> void:
 				forge_lights.append(omni)
 
 	build_lot_markers()
+
+
+## Oakhaven's .glb models (town lots, the oak, the platypus), kept loaded for
+## the whole session. Without this they were freed on the way into a dungeon
+## and parsed again on every walk back into town: ~80-100 ms on the main
+## thread right as Oakhaven appeared. They are loaded at boot anyway (the game
+## starts in Oakhaven), so holding them costs no extra load time.
+var _town_scene_cache := {} # path -> PackedScene (or null when missing)
+
+
+func town_scene(path: String) -> PackedScene:
+	if not _town_scene_cache.has(path):
+		_town_scene_cache[path] = load(path) as PackedScene if ResourceLoader.exists(path) else null
+	return _town_scene_cache[path] as PackedScene
 
 
 ## Trodden-dirt Decal under a building so it sits *in* the ground instead
