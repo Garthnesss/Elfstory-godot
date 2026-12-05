@@ -23,6 +23,7 @@ Launch with `gdp play godot`. One sitting, one question.
 ### Decided
 - **2026-11-25, Garth:** town rebuilding stays, as an option; only the starting layout was meant to change. So Pitch C is the starting Oakhaven, the three lots and the growth buildings moved to fit it, and no quest or the ending needs a rebuild. Because the forge can be rebuilt again, Torin starts at his cold ruin (Pitch C lit it from turn one). Old saves move to the new lots on load.
 - **2026-11-30, Garth:** the unplayed cap does not block new work.
+- **2026-12-03, Garth:** spirit companions are parked for a later milestone ("too much right now"). `run_rules::SPIRIT_COMPANIONS_ENABLED = false`: no companion in new games, old saves drop theirs, swap choice hidden. The HUD was tidied in the same pass. Audit and before/after captures: `docs/audit-2026-12-03/AUDIT.md`.
 
 ### Needs Garth's decision
 - **Shops never restock.** Buying now removes the item (the web rule; before, shelves were infinite). Potions are therefore finite per merchant. Restock on each alive return is a small change if you want it.
@@ -56,6 +57,9 @@ Frame time on this Mac is about 5 ms either way; the savings matter on smaller m
 - Installed Rust toolchain (`rustup` / `rustc` / `cargo` on Apple Silicon `aarch64-apple-darwin`) alongside local Godot **4.7.2** (`/Applications/Godot.app`).
 - Copied all canonical project truth, Nov 19 audit report, V2 Blender/ComfyUI pipeline tools (`tools/blender_arch_kit.py`, `tools/blender_retopo_bake.py`, `tools/comfy_runner.py`), `.agents/skills/oakhaven-asset-pipeline/SKILL.md`, all 4 V2-verified `.glb` models (`blacksmith.glb` `334 KB`, `mira_apothecary.glb` `391 KB`, `oakhaven_oak.glb` `350 KB`, `oakhaven_platypus.glb` `303 KB`), and all 14 portrait/backdrop `.jpg` assets.
 - Authored `AGENTS.md`, `ARCHITECTURE.md`, `ROADMAP.md`, and `HANDOFF.md` for seamless pickup by Muse Code or any adjacent AI agent.
+
+## Dungeon visuals (Dec 3, 2026)
+Branch `feat/dungeon-visuals-d1`. dungeon_1 has the torch-lit atmosphere pass and triplanar stone textures (both approved by Garth, Dec 3 and Dec 4). The other floors are unchanged until rollout. Details and next steps: `docs/HANDOFF-dungeon-visuals-2026-12-03.md` → Progress.
 
 ## Next Action
 - Start **Milestone 1**: implement `rust/elfstory-core` (`rng`, `types`, `town`, `loot`, `skills`, `world`, `combat`, `save`) with `cargo test` green, then wire `rust/elfstory-gdext` to `godot/`.

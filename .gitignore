@@ -15,3 +15,7 @@ __pycache__/
 
 # Exported builds
 /build/
+
+# Concept art lives on Google Drive (jargoe: My Drive/ElfStory/docs/concepts/),
+# not in git. Files already tracked here stay tracked; new ones are ignored.
+/docs/concepts/
