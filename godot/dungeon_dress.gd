@@ -58,7 +58,7 @@ const DRESS := {
 }
 
 const PAINT := Color(0.0, 0.0, 1.0, 0.0)
-const COAL_GLOW := 1.3
+const COAL_GLOW := 1.8
 const BANNER_TOP := 1.62 # under the lowest unbroken wall top (1.94)
 const FACE := 0.49 # how far out from the tile centre wall pieces sit (origin stays in the wall tile)
 
@@ -195,10 +195,17 @@ static func _brazier(out: Array, x: int, y: int, corner: Vector2i, d: Dictionary
 	var yaw := _hash(x, y, 310) * 0.5
 	out.append([_box(c + Vector3(0, 0.03, 0), Vector3(0.3, 0.06, 0.3), yaw), iron, PAINT])
 	out.append([_box(c + Vector3(0, 0.28, 0), Vector3(0.07, 0.44, 0.07), yaw), iron, PAINT])
-	# Two square bowls a quarter-turn apart read as an octagon.
+	# Two square bowls a quarter-turn apart read as an octagon; a rim of four
+	# low walls stands proud of the coals so they sit down inside it.
 	for r: float in [0.0, PI * 0.25]:
-		out.append([_box(c + Vector3(0, 0.55, 0), Vector3(0.34, 0.12, 0.34), yaw + r), iron.lightened(0.05), PAINT])
-	out.append([_box(c + Vector3(0, 0.6, 0), Vector3(0.27, 0.05, 0.27), yaw + PI * 0.125), coal.darkened(0.35), Color(0.0, 0.0, 1.0, COAL_GLOW)])
+		out.append([_box(c + Vector3(0, 0.54, 0), Vector3(0.36, 0.12, 0.36), yaw + r), iron, PAINT])
+	var fwd := Vector3(sin(yaw), 0.0, cos(yaw))
+	var side := Vector3(cos(yaw), 0.0, -sin(yaw))
+	for s: float in [-1.0, 1.0]:
+		out.append([_box(c + fwd * s * 0.165 + Vector3(0, 0.62, 0), Vector3(0.34, 0.05, 0.03), yaw), iron.lightened(0.06), PAINT])
+		out.append([_box(c + side * s * 0.165 + Vector3(0, 0.62, 0), Vector3(0.03, 0.05, 0.34), yaw), iron.lightened(0.06), PAINT])
+	# Coals, a deep ember colour: the glow is what makes them read, not a pale top.
+	out.append([_box(c + Vector3(0, 0.6, 0), Vector3(0.28, 0.03, 0.28), yaw), coal.darkened(0.55), Color(0.0, 0.0, 1.0, COAL_GLOW)])
 
 
 ## A few bones on the floor, sometimes with a skull.
