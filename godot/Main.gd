@@ -619,7 +619,7 @@ func rebuild_world() -> void:
 	# instances in the same two MultiMeshes, so no new draw calls.
 	var shape := {}
 	if DungeonLook.applies(zid) and not is_town:
-		shape = DungeonShape.pieces(tiles, TALL_HEIGHTS, DungeonLook.wall_color(zid))
+		shape = DungeonShape.pieces(tiles, TALL_HEIGHTS, DungeonLook.wall_color(zid), DungeonLook.theme_for(zid), DungeonLook.look(zid)["flame"] as Color)
 	var flat_mm := make_multimesh(flat_items, false, is_town, zid, shape)
 	if flat_mm != null:
 		if DungeonLook.applies(zid):
@@ -883,7 +883,7 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.use_custom_data = true # r = 1: wall fully enclosed by wall (dark rock cap)
+	mm.use_custom_data = true # r = 1: wall fully enclosed by wall (dark rock cap); g: pond bed; b/a: DungeonDress paint/glow
 	var wall_set := {}
 	if tall and not is_town:
 		for it_var: Variant in items:
@@ -952,7 +952,8 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 		var k := items.size() + j
 		mm.set_instance_transform(k, e[0] as Transform3D)
 		mm.set_instance_color(k, e[1] as Color)
-		mm.set_instance_custom_data(k, Color(0.0, 0.0, 0.0, 0.0))
+		# DungeonDress pieces carry their own (painted / glow) custom data.
+		mm.set_instance_custom_data(k, e[2] as Color if e.size() > 2 else Color(0.0, 0.0, 0.0, 0.0))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	var mat := ShaderMaterial.new()
@@ -1840,7 +1841,7 @@ func _warm_dungeon_look() -> void:
 	# make_multimesh records its materials for the live terrain; keep those.
 	var keep_cut := cutaway_mat
 	var keep_fog := fog_mats.size()
-	var shape := DungeonShape.pieces(tiles, TALL_HEIGHTS, DungeonLook.wall_color(zid))
+	var shape := DungeonShape.pieces(tiles, TALL_HEIGHTS, DungeonLook.wall_color(zid), DungeonLook.theme_for(zid), DungeonLook.look(zid)["flame"] as Color)
 	var flat: Array = []
 	var tall: Array = []
 	for y: int in tiles.size():

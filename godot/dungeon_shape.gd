@@ -27,6 +27,8 @@ const LINTEL_H := 0.4
 const LINTEL_D := 0.42
 const RUBBLE_CHANCE := 0.3
 
+const DungeonDress := preload("res://dungeon_dress.gd")
+
 const WALL_KINDS := ["wall", "vault_door"]
 # Floor kinds that may take rubble: plain floor only.
 const RUBBLE_ON := ["floor"]
@@ -142,10 +144,11 @@ static func _box(center: Vector3, size: Vector3, yaw := 0.0, tilt := Vector3.ZER
 
 
 ## Extra instances for the terrain MultiMeshes:
-## {"tall": [[Transform3D, Color], ...], "flat": [...], "grid", "by_door"}
+## {"tall": [[Transform3D, Color, (Color custom)], ...], "flat": [...], "grid", "by_door"}
 ## (the last two for wall_top in make_multimesh).
-## wall_c: the theme's wall colour.
-static func pieces(tiles: Array, tall: Dictionary, wall_c: Color) -> Dictionary:
+## wall_c: the theme's wall colour. theme_key/coal: the floor theme and its
+## flame colour, for DungeonDress set dressing ("" for none).
+static func pieces(tiles: Array, tall: Dictionary, wall_c: Color, theme_key := "", coal := Color(1.0, 0.62, 0.32)) -> Dictionary:
 	var tall_out: Array = []
 	var flat_out: Array = []
 	var gd := _grid(tiles, tall)
@@ -153,6 +156,8 @@ static func pieces(tiles: Array, tall: Dictionary, wall_c: Color) -> Dictionary:
 	var by_door := beside_doors(doors)
 	var trim_c := wall_c.darkened(0.12)
 	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	var rubble := {} # floor tiles with rubble, and broken walls: DungeonDress keeps off them
+	var broken := {}
 	for y: int in tiles.size():
 		var row: Array = tiles[y]
 		for x: int in row.size():
@@ -162,6 +167,7 @@ static func pieces(tiles: Array, tall: Dictionary, wall_c: Color) -> Dictionary:
 			if kind == "wall" and faces_room(gd, x, y):
 				var top := wall_top(gd, x, y, by_door)
 				if is_broken(top):
+					broken[Vector2i(x, y)] = true
 					# A fallen block or two on the broken top.
 					var n := 1 + int(_hash(x, y, 4) * 2.0)
 					for i: int in n:
@@ -210,6 +216,7 @@ static func pieces(tiles: Array, tall: Dictionary, wall_c: Color) -> Dictionary:
 						walls.append(d)
 				if walls.is_empty():
 					continue
+				rubble[Vector2i(x, y)] = true
 				var w := walls[int(_hash(x, y, 6) * float(walls.size())) % walls.size()]
 				var n := 1 + int(_hash(x, y, 7) * 3.0)
 				for i: int in n:
@@ -222,4 +229,7 @@ static func pieces(tiles: Array, tall: Dictionary, wall_c: Color) -> Dictionary:
 					var tint := 0.9 + 0.15 * _hash(x, y, 110 + i)
 					flat_out.append([_box(p, size, _hash(x, y, 120 + i) * TAU, Vector3(0.3 * (_hash(x, y, 130 + i) - 0.5), 0.0, 0.3 * (_hash(x, y, 140 + i) - 0.5))),
 						Color(wall_c.r * tint, wall_c.g * tint, wall_c.b * tint)])
+	var dress := DungeonDress.pieces(tiles, theme_key, coal, doors, by_door, rubble, broken)
+	tall_out.append_array(dress["tall"] as Array)
+	flat_out.append_array(dress["flat"] as Array)
 	return {"tall": tall_out, "flat": flat_out, "grid": gd, "by_door": by_door}

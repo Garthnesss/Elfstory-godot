@@ -50,6 +50,10 @@ varying vec3 tile_origin;
 varying vec3 box_scale;
 varying float interior;
 varying float bed;
+// DungeonDress set dressing (Main.gd custom data b/a): painted pieces (cloth,
+// bone, iron) skip the stone texture; glow > 0 makes brazier coals emissive.
+varying float paint;
+varying float glow;
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -83,6 +87,8 @@ void vertex() {
 	local_pos = VERTEX;
 	interior = INSTANCE_CUSTOM.r;
 	bed = INSTANCE_CUSTOM.g;
+	paint = INSTANCE_CUSTOM.b;
+	glow = INSTANCE_CUSTOM.a;
 	local_nrm = NORMAL;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	tile_origin = MODEL_MATRIX[3].xyz;
@@ -114,7 +120,12 @@ void fragment() {
 	float mott = fbm(face_uv * 2.6 + tile_origin.xz * 0.13);
 	float rough = 0.92;
 	vec3 stone_n = vec3(0.0);
-	if (stone_on > 0.5) {
+	bool painted = paint > 0.5;
+	if (painted) {
+		// Cloth, bone and iron: their own colour with a soft painted mottle.
+		base *= mix(0.9, 1.06, mott);
+		rough = 0.85;
+	} else if (stone_on > 0.5) {
 		// Sides: image up is world up. Tops: world xz.
 		vec2 suv = (top ? world_pos.xz : vec2(face_uv.x, -face_uv.y)) * stone_scale;
 		// Value from the texture, hue from the approved palette (COLOR).
@@ -145,15 +156,16 @@ void fragment() {
 	} else {
 		edge = min(d.x, d.y);
 	}
-	float rim = smoothstep(0.0, 0.07, edge);
-	base *= mix(0.68, 1.0, rim);
+	// Dressing pieces are thin: a narrow, light rim or they would go all dark.
+	float rim = smoothstep(0.0, painted ? 0.012 : 0.07, edge);
+	base *= mix(painted ? 0.82 : 0.68, 1.0, rim);
 
 	if (!top) {
 		// Dark foot where the side meets the floor (fake contact shadow).
 		float foot = smoothstep(0.0, 0.55, world_pos.y);
 		base *= mix(0.55, 1.0, foot);
 		base *= mix(1.0, smoothstep(-1.8, 0.0, world_pos.y), sink_fade);
-		if (courses > 0.5 && stone_on < 0.5) {
+		if (courses > 0.5 && stone_on < 0.5 && !painted) {
 			float fy = world_pos.y * 2.2;
 			float row = floor(fy);
 			float av = ((abs(local_nrm.x) > 0.5 ? world_pos.z : world_pos.x) + mod(row, 2.0) * 0.45) * 1.1;
@@ -196,7 +208,12 @@ void fragment() {
 	ALBEDO = base;
 	ROUGHNESS = rough;
 	SPECULAR = 0.25;
-	if (stone_on > 0.5 && !(top && interior > 0.5)) {
+	if (glow > 0.0) {
+		// Coals glow only while in sight, flickering a little per brazier.
+		float flick = 0.85 + 0.15 * sin(TIME * 7.0 + hash12(tile_origin.xz) * 40.0) * sin(TIME * 3.1 + tile_origin.x);
+		EMISSION = COLOR.rgb * glow * flick * smoothstep(0.40, 0.95, seen) * mix(0.8, 1.2, mott);
+	}
+	if (stone_on > 0.5 && !painted && !(top && interior > 0.5)) {
 		NORMAL = normalize((VIEW_MATRIX * vec4(stone_n, 0.0)).xyz);
 	}
 	}

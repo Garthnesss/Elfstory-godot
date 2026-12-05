@@ -50,3 +50,13 @@ Presentation only. No Rust rule changes.
    shock runes pulse violet. All shader or cheap emissive work on the existing tiles.
 3. **Shape and set dressing** (handoff steps 3 and 4) once, shared by every theme, then a prop set per theme.
 4. Warm the dust, mist and shadow shaders on first entry (open hitch note from step 1).
+
+## Set dressing pass (Dec 5, UNPLAYED)
+
+`godot/dungeon_dress.gd`, called from `DungeonShape.pieces`. Banners on iron rods, hanging chains, bone piles with
+skulls and iron braziers in room corners, with per-theme colours and amounts in `DungeonDress.DRESS` (Ossuary and
+Barrow lean on bones, Crucible and Obsidian on standards, Ember on braziers, Abyss on chains and rags).
+All of it is extra boxes in the two terrain MultiMeshes: no new assets, lights, meshes or draw calls. `tile.gdshader`
+reads custom data b (painted: no stone texture) and a (glow: coals emit in the theme's flame colour, only in sight).
+Nothing goes on doorways, stairs, interactables, rubble or broken walls. A floor gains about 100-1,150 box
+instances and ~2.5 ms of build time (cloud). Lighting truth still needs the Mac captures.
