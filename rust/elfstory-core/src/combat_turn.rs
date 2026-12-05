@@ -1950,12 +1950,16 @@ mod tests {
 
     #[test]
     fn companion_fights_heals_swaps_and_reforms() {
+        // Companions are parked: a new game starts without one. The rest of
+        // this test bonds one by hand so the code stays covered for later.
         let owl_run = GameSession::new_game("Garth", StarterClass::Runecaster, 1);
-        assert_eq!(owl_run.player.companion.as_ref().unwrap().kind, CompanionKind::StarlightOwl);
+        assert_eq!(owl_run.player.companion.is_some(), crate::run_rules::SPIRIT_COMPANIONS_ENABLED);
+        let mut owl_run = owl_run;
+        owl_run.player.companion = Some(make_companion(CompanionKind::StarlightOwl, 1, 1, 1));
         assert_eq!(owl_run.sight_radius(), SIGHT_RADIUS + 1);
 
-        let lynx_run = GameSession::new_game("Garth", StarterClass::Vanguard, 1);
-        assert_eq!(lynx_run.player.companion.as_ref().unwrap().kind, CompanionKind::SilverwindLynx);
+        let mut lynx_run = GameSession::new_game("Garth", StarterClass::Vanguard, 1);
+        lynx_run.player.companion = Some(make_companion(CompanionKind::SilverwindLynx, 1, 1, 1));
         assert_eq!(lynx_run.sight_radius(), SIGHT_RADIUS);
 
         // Lynx attacks adjacent enemy and mends player on turns divisible by 3.

@@ -15,6 +15,7 @@ const TILE_SHADER: Shader = preload("res://tile.gdshader")
 const Grass := preload("res://grass.gd")
 const OakhavenDiorama := preload("res://oakhaven_diorama.gd")
 const Look := preload("res://look.gd")
+const DungeonLook := preload("res://dungeon_look.gd")
 ## Zones whose "floor" tiles grow meadow grass + wildflowers (grass.gd).
 const GRASS_ZONES := ["oakhaven", "overworld"]
 const MOVE_REPEAT := 0.16 # held-key step interval, seconds
@@ -180,6 +181,7 @@ var ui_audio: AudioStreamPlayer
 var music_player: AudioStreamPlayer
 var current_music_key := ""
 var player_torch: OmniLight3D
+var dungeon_look := DungeonLook.new()
 var action_bar_panel: PanelContainer
 var prompt_pill_panel: PanelContainer
 var prompt_pill_label: Label
@@ -278,6 +280,7 @@ func _ready() -> void:
 	player_torch.omni_attenuation = 1.4
 	player_torch.visible = false
 	add_child(player_torch)
+	dungeon_look.setup(self)
 	UiKit.on_click = func() -> void: play_sfx("ui_click")
 
 	session = ElfStorySession.new()
@@ -372,6 +375,7 @@ func refresh() -> void:
 		rebuild_world()
 	elif fog.texture != null:
 		_bind_fog()
+	dungeon_look.update_sight(zone)
 	refresh_entities()
 	actions_since_save += 1
 	if actions_since_save >= AUTOSAVE_EVERY:
@@ -517,6 +521,11 @@ func apply_zone_mood(zone_id: String) -> void:
 	env.background_color = (m[5] as Color).darkened(0.72)
 	if player_torch != null:
 		player_torch.visible = not is_outdoor
+		if dungeon_look.root != null:
+			dungeon_look.apply_env(zone_id, env, sun, player_torch)
+	if DungeonLook.applies(zone_id):
+		mood_floor = DungeonLook.floor_color(zone_id)
+		mood_wall = DungeonLook.wall_color(zone_id)
 	_sync_music(zone_id)
 
 
@@ -605,6 +614,8 @@ func rebuild_world() -> void:
 
 	var flat_mm := make_multimesh(flat_items, false, is_town, zid)
 	if flat_mm != null:
+		if DungeonLook.applies(zid):
+			flat_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # the ground casts nothing visible
 		terrain_root.add_child(flat_mm)
 	var tall_mm := make_multimesh(tall_items, true, is_town, zid)
 	if tall_mm != null:
@@ -649,6 +660,7 @@ func rebuild_world() -> void:
 		var plat_scene := ResourceLoader.load("res://assets/models/oakhaven_platypus.glb") as PackedScene
 		OakhavenDiorama.build(landmarks_root, tiles, oak_scene, plat_scene, forge_lights)
 	_build_story_props(zone)
+	dungeon_look.build(tiles, zid)
 	_bind_fog()
 
 
@@ -894,9 +906,14 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 		var bed := 1.0 if kind == "water" else 0.0
 		var gap := 1.0 if ((grass_zone and kind == "floor") or enclosed > 0.0 or bed > 0.0) else 0.97
 		var basis := Basis.from_scale(Vector3(gap, h, gap))
+		var c := tile_color(kind, is_town, zone_id, ix, iy)
+		if tall and kind == "torch" and DungeonLook.applies(zone_id):
+			# A slim stone post; DungeonLook puts the brazier and flame on top.
+			h = DungeonLook.POST_HEIGHT
+			basis = Basis.from_scale(Vector3(DungeonLook.POST_WIDTH, h, DungeonLook.POST_WIDTH))
+			c = DungeonLook.wall_color(zone_id).darkened(0.25)
 		var origin := Vector3(float(ix), elev + bottom + h * 0.5, float(iy))
 		mm.set_instance_transform(i, Transform3D(basis, origin))
-		var c := tile_color(kind, is_town, zone_id, ix, iy)
 		if _as_bool(it.get("used", false)):
 			c = c.darkened(0.45) # looted chest / spent brazier / attuned waystone
 		mm.set_instance_color(i, c)
@@ -905,9 +922,13 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 	mmi.multimesh = mm
 	var mat := ShaderMaterial.new()
 	mat.shader = TILE_SHADER
+	if DungeonLook.applies(zone_id):
+		DungeonLook.apply_stone(mat, tall, zone_id)
 	if tall:
 		mat.set_shader_parameter("courses", 1.0)
 		mat.set_shader_parameter("cutaway", 1.0)
+		if DungeonLook.applies(zone_id):
+			mat.set_shader_parameter("cap_tint", DungeonLook.cap_tint(zone_id))
 		cutaway_mat = mat
 	fog_mats.append(mat)
 	mmi.material_override = mat
@@ -2122,7 +2143,9 @@ func update_camera(delta: float) -> void:
 	if player_node == null:
 		return
 	var target := player_node.position # entities_root sits at the origin
-	if player_torch != null and player_torch.visible:
+	if player_torch != null and player_torch.visible and dungeon_look.active:
+		dungeon_look.tick(delta, target, Vector3(0.0, 0.0, 1.0).rotated(Vector3.UP, cam_yaw), player_torch)
+	elif player_torch != null and player_torch.visible:
 		player_torch.position = target + Vector3(0.0, 1.85, 0.0)
 		player_torch.light_energy = 2.3 + sin(Time.get_ticks_msec() * 0.008) * 0.16
 	if not camera_snapped:
@@ -2548,12 +2571,14 @@ func build_ui() -> void:
 	var hud_box := VBoxContainer.new()
 	hud_panel.add_child(hud_box)
 	hud_title = make_label()
-	hud_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hud_title.custom_minimum_size.x = 340
-	hud_title.add_theme_font_size_override("font_size", 18)
+	hud_title.clip_text = true
+	hud_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hud_title.custom_minimum_size.x = 250
+	hud_title.add_theme_font_size_override("font_size", 16)
 	hud_title.add_theme_color_override("font_color", UI_GOLD)
 	hud_box.add_child(hud_title)
-	hud_box.custom_minimum_size.x = 340
+	hud_box.custom_minimum_size.x = 250
+	hud_box.add_theme_constant_override("separation", 3)
 	hp_bar = _make_bar(Color(0.80, 0.22, 0.20))
 	hp_text = _bar_row(hud_box, hp_bar)
 	mp_bar = _make_bar(Color(0.28, 0.46, 0.88))
@@ -2561,11 +2586,22 @@ func build_ui() -> void:
 	xp_bar = _make_bar(Color(0.86, 0.68, 0.26))
 	xp_bar.custom_minimum_size.y = 6
 	hud_box.add_child(xp_bar)
+	# Spirit companions are parked (run_rules::SPIRIT_COMPANIONS_ENABLED);
+	# the bar stays built and hides itself while no companion is bonded.
 	companion_bar = _make_bar(Color(0.22, 0.72, 0.66))
 	companion_text = _bar_row(hud_box, companion_bar)
 	hud_body = make_label()
 	hud_body.add_theme_font_size_override("font_size", 13)
 	hud_box.add_child(hud_body)
+	# Minimap lives at the foot of the same card (toggle with M), so the
+	# top-left is one panel that grows and shrinks as a unit.
+	minimap_panel = PanelContainer.new()
+	minimap_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	minimap_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_box.add_child(minimap_panel)
+	minimap_view = MinimapView.new()
+	minimap_view.custom_minimum_size = Vector2(250, 96)
+	minimap_panel.add_child(minimap_view)
 
 	# Log, bottom-left: the last 8 lines from the snapshot (410px wide so it clears
 	# the 570px hotbar at minimum window width 1024x600 with a 24px gap).
@@ -2573,15 +2609,15 @@ func build_ui() -> void:
 	log_panel.anchor_top = 1.0
 	log_panel.anchor_bottom = 1.0
 	log_panel.offset_left = 10
-	log_panel.offset_top = -184
-	log_panel.offset_right = 420
+	log_panel.offset_top = -130
+	log_panel.offset_right = 390
 	log_panel.offset_bottom = -10
 	layer.add_child(log_panel)
 	log_label = RichTextLabel.new()
 	log_label.bbcode_enabled = true
 	log_label.scroll_following = true
-	log_label.custom_minimum_size = Vector2(390, 150)
-	log_label.add_theme_font_size_override("normal_font_size", 14)
+	log_label.custom_minimum_size = Vector2(360, 96)
+	log_label.add_theme_font_size_override("normal_font_size", 13)
 	log_label.add_theme_color_override("default_color", Color(UI_INK, 0.92))
 	log_panel.add_child(log_label)
 
@@ -2615,57 +2651,39 @@ func build_ui() -> void:
 	look_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	look_panel.add_child(look_label)
 
-	# Fog-aware Minimap, below HUD (toggle with M).
-	minimap_panel = make_panel()
-	minimap_panel.offset_left = 10
-	minimap_panel.offset_top = 248
-	minimap_panel.offset_right = 216
-	minimap_panel.offset_bottom = 392
-	minimap_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(minimap_panel)
-	minimap_view = MinimapView.new()
-	minimap_panel.add_child(minimap_view)
-
 	# Compact HUD Action Bar, bottom-right above hotbar.
 	action_bar_panel = make_panel()
 	action_bar_panel.anchor_left = 1.0
 	action_bar_panel.anchor_right = 1.0
 	action_bar_panel.anchor_top = 1.0
 	action_bar_panel.anchor_bottom = 1.0
-	action_bar_panel.offset_left = -580
+	action_bar_panel.offset_left = -470
 	action_bar_panel.offset_right = -10
-	action_bar_panel.offset_top = -132
-	action_bar_panel.offset_bottom = -94
-	var ab_sb := StyleBoxFlat.new()
-	ab_sb.bg_color = Color(0.11, 0.075, 0.045, 0.92)
-	ab_sb.border_color = UI_BRASS
-	ab_sb.set_border_width_all(1)
-	ab_sb.set_corner_radius_all(6)
-	ab_sb.set_content_margin_all(4.0)
+	action_bar_panel.offset_top = -98
+	action_bar_panel.offset_bottom = -72
+	var ab_sb := StyleBoxEmpty.new()
 	action_bar_panel.add_theme_stylebox_override("panel", ab_sb)
 	layer.add_child(action_bar_panel)
 	var ab_row := HBoxContainer.new()
 	ab_row.add_theme_constant_override("separation", 3)
 	ab_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	action_bar_panel.add_child(ab_row)
+	# Heal (H), Rest (R), Map (M) stay on their keys and in the pause list.
 	var actions: Array = [
-		["Pack", "Pack (I)", func() -> void: pack_screen.open()],
-		["Skills", "Skills (K)", func() -> void: toggle_skills_panel()],
-		["Journal", "Journal & Lore (J)", func() -> void: journal_screen.open()],
-		["Town", "Oakhaven Town (T)", func() -> void: town_screen.open(UiKit.as_dict(state.get("townBoard")))],
-		["Map", "Toggle Minimap (M)", func() -> void:
-			minimap_enabled = not minimap_enabled
-			_sync_chrome()],
-		["Heal", "Quick Heal (H)", func() -> void: _shortcut(KEY_H)],
-		["Rest", "Rest (R)", func() -> void: _shortcut(KEY_R)],
-		["Explore", "Auto-Explore (X)", func() -> void: _shortcut(KEY_X)],
-		["Menu", "Pause & Options (Esc)", func() -> void: _open_pause()],
+		["I Pack", "Pack (I)", func() -> void: pack_screen.open()],
+		["K Skills", "Skills (K)", func() -> void: toggle_skills_panel()],
+		["J Journal", "Journal & Lore (J)", func() -> void: journal_screen.open()],
+		["T Town", "Oakhaven Town (T)", func() -> void: town_screen.open(UiKit.as_dict(state.get("townBoard")))],
+		["X Explore", "Auto-Explore (X)", func() -> void: _shortcut(KEY_X)],
+		["Esc Menu", "Pause & Options (Esc)", func() -> void: _open_pause()],
 	]
 	for a_var: Variant in actions:
 		var triple: Array = a_var as Array
 		var b := make_button(str(triple[0]))
 		b.tooltip_text = str(triple[1])
-		b.add_theme_font_size_override("font_size", 11)
+		b.flat = true
+		b.add_theme_font_size_override("font_size", 12)
+		b.add_theme_color_override("font_color", Color(UI_INK, 0.75))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(triple[2] as Callable)
@@ -2677,15 +2695,17 @@ func build_ui() -> void:
 	prompt_pill_panel.anchor_right = 0.5
 	prompt_pill_panel.anchor_top = 1.0
 	prompt_pill_panel.anchor_bottom = 1.0
-	prompt_pill_panel.offset_left = -260
-	prompt_pill_panel.offset_right = 260
-	prompt_pill_panel.offset_top = -172
-	prompt_pill_panel.offset_bottom = -138
+	prompt_pill_panel.offset_left = -220
+	prompt_pill_panel.offset_right = 220
+	prompt_pill_panel.offset_top = -196
+	prompt_pill_panel.offset_bottom = -162
 	prompt_pill_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prompt_pill_panel.visible = false
 	layer.add_child(prompt_pill_panel)
 	prompt_pill_label = make_label()
 	prompt_pill_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt_pill_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # the aim line wraps upward
+	prompt_pill_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	prompt_pill_label.add_theme_font_size_override("font_size", 14)
 	prompt_pill_label.add_theme_color_override("font_color", UI_GOLD)
 	prompt_pill_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2772,9 +2792,10 @@ func build_ui() -> void:
 	hotbar_panel.anchor_right = 1.0
 	hotbar_panel.anchor_top = 1.0
 	hotbar_panel.anchor_bottom = 1.0
-	hotbar_panel.offset_left = -580
+	hotbar_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	hotbar_panel.offset_left = -470
 	hotbar_panel.offset_right = -10
-	hotbar_panel.offset_top = -88
+	hotbar_panel.offset_top = -68
 	hotbar_panel.offset_bottom = -10
 	layer.add_child(hotbar_panel)
 	hotbar_box = HBoxContainer.new()
@@ -3089,6 +3110,7 @@ func _sync_chrome() -> void:
 		action_bar_panel.visible = on
 	if minimap_panel != null:
 		minimap_panel.visible = on and minimap_enabled
+		hud_panel.reset_size()
 	if prompt_pill_panel != null and not on:
 		prompt_pill_panel.visible = false
 	if quest_panel == null:
@@ -3242,7 +3264,7 @@ func update_hud() -> void:
 	var zone: Dictionary = state["zone"]
 	var pl: Dictionary = state["player"]
 	var derived: Dictionary = state.get("derived", {}) as Dictionary
-	hud_title.text = "%s — %s" % [str(zone["name"]), str(zone.get("subtitle", ""))]
+	hud_title.text = str(zone["name"])
 	var max_hp := _as_int(derived.get("maxHp", pl.get("maxHp", 1)), 1)
 	var max_mp := _as_int(derived.get("maxMana", pl.get("maxMana", 0)))
 	var cur_hp := _as_int(pl["hp"])
@@ -3251,8 +3273,8 @@ func update_hud() -> void:
 	_fill(mp_bar, mp_text, "MP", cur_mp, max_mp)
 	xp_bar.max_value = maxi(1, _as_int(pl.get("xpToNext", 1), 1))
 	xp_bar.value = _as_int(pl.get("xp", 0))
-	var lines: PackedStringArray = ["Lv %d   %d gold   ATK %d   DEF %d" % [
-		_as_int(pl["level"]), _as_int(pl["gold"]), _as_int(derived.get("atk", 0)), _as_int(derived.get("def", 0))]]
+	# ATK/DEF and the rest live in the pack (I); the card keeps level and gold.
+	var lines: PackedStringArray = ["Lv %d  ·  %d gold" % [_as_int(pl["level"]), _as_int(pl["gold"])]]
 	var cycle := _as_int(state.get("cycle", 0))
 	if cycle > 0:
 		lines[0] += "   Cycle %d" % cycle
@@ -3278,15 +3300,16 @@ func update_hud() -> void:
 		var tags: PackedStringArray = []
 		for t_v: Variant in carried:
 			tags.append(str(t_v).replace("_", " ").capitalize())
-		lines.append("⚠ Unbanked: %s (return alive!)" % ", ".join(tags))
+		lines.append("⚠ %d unbanked for Oakhaven — return alive" % tags.size())
 	var points: PackedStringArray = []
 	if _as_int(pl.get("skillPoints", 0)) > 0:
 		points.append("%d skill (K)" % _as_int(pl.get("skillPoints", 0)))
 	if _as_int(pl.get("attributePoints", 0)) > 0:
-		points.append("%d attribute (I)" % _as_int(pl.get("attributePoints", 0)))
+		points.append("%d attr (I)" % _as_int(pl.get("attributePoints", 0)))
 	if not points.is_empty():
-		lines.append("Points to spend: " + ", ".join(points))
+		lines.append("✦ To spend: " + "  ".join(points))
 	hud_body.text = "\n".join(lines)
+	hud_panel.reset_size() # shrink back when a line goes away
 
 
 ## One quiet line in town; the T screen has the rest.
@@ -3344,9 +3367,13 @@ func text_bar(cur: int, maxv: int, width: int = 14) -> String:
 	return "█".repeat(filled) + "░".repeat(width - filled)
 
 
+const LOG_LINES := 5 # the J journal keeps the story; the HUD log is just the last few beats
+
+
 func update_log() -> void:
 	var lines: PackedStringArray = []
-	for l_v: Variant in (state.get("log", []) as Array):
+	var all_log: Array = state.get("log", []) as Array
+	for l_v: Variant in all_log.slice(maxi(0, all_log.size() - LOG_LINES)):
 		var raw := str(l_v)
 		var esc := raw.replace("[", "[lb]")
 		var low := raw.to_lower()
@@ -3366,7 +3393,7 @@ func update_log() -> void:
 	var content := log_label.get_content_height()
 	if content < 8:
 		content = 22 * maxi(lines.size(), 1)
-	var h := clampi(content + 28, 64, 196)
+	var h := clampi(content + 24, 48, 140)
 	var panel := log_label.get_parent() as Control
 	if panel != null:
 		panel.offset_top = -10 - h
@@ -3478,7 +3505,13 @@ func render_dialogue() -> void:
 		if chk_v is Dictionary:
 			var chk: Dictionary = chk_v
 			var ok := _as_bool(chk.get("met", false))
-			lbl += "  [%s %d %s]" % [str(chk.get("attr", "")), _as_int(chk.get("min", 0)), "✓" if ok else "✗"]
+			var tag := "[%s %d]" % [str(chk.get("attr", "")), _as_int(chk.get("min", 0))]
+			var raw_label := str(choice.get("label", ""))
+			if raw_label.begins_with(tag):
+				# The line already names the check: mark it, don't repeat it.
+				lbl = "[%d] %s %s%s" % [c_idx, tag, "✓" if ok else "✗", raw_label.trim_prefix(tag)]
+			else:
+				lbl += "  [%s %d %s]" % [str(chk.get("attr", "")), _as_int(chk.get("min", 0)), "✓" if ok else "✗"]
 		var b := make_button(lbl)
 		b.pressed.connect(_on_dialogue_choice.bind(cid))
 		dialogue_choices.add_child(b)
@@ -4021,7 +4054,7 @@ func update_hotbar() -> void:
 	for i: int in slots.size():
 		var slot: Variant = slots[i]
 		var b := make_button("")
-		b.custom_minimum_size = Vector2(112, 60)
+		b.custom_minimum_size = Vector2(88, 48)
 		b.add_theme_font_size_override("font_size", 11)
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.clip_text = true
@@ -4029,6 +4062,8 @@ func update_hotbar() -> void:
 		if slot == null:
 			b.text = str(i + 1)
 			b.disabled = true
+			b.custom_minimum_size = Vector2(40, 48)
+			b.modulate = Color(1, 1, 1, 0.45)
 		else:
 			var sk: Dictionary = slot as Dictionary
 			var cd := _as_int(sk.get("cooldown", 0))
@@ -4044,6 +4079,8 @@ func update_hotbar() -> void:
 			b.pressed.connect(func() -> void:
 				do_session_action(func() -> String: return session.trigger_hotbar(i)))
 		hotbar_box.add_child(b)
+	# Hug the slots against the right edge instead of a fixed wide tray.
+	hotbar_panel.offset_left = hotbar_panel.offset_right - hotbar_panel.get_combined_minimum_size().x
 
 
 ## Aim cursor on the aimed tile; red tiles where telegraphed enemy attacks
