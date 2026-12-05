@@ -5,6 +5,8 @@ extends CanvasLayer
 ## Launch with commands: godot --path . -- --console="god on; unlock all"
 ##
 ## Wire your game in (each hook is optional; a command without its hook says what is missing):
+## In game scripts reach it as get_node_or_null("/root/DevConsole"): the bare name breaks headless checks
+## that load your scripts before autoloads exist. Below, DevConsole means that node.
 ##   DevConsole.reset_progress_hook = func() -> void: ...           # default: delete user://saves
 ##   DevConsole.unlockables_hook = func() -> PackedStringArray: return ["level_2", "boots"]
 ##   DevConsole.unlock_hook = func(id: String) -> bool: ...          # false = unknown id
