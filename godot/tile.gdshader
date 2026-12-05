@@ -28,6 +28,10 @@ uniform float stone_scale = 0.4;    // texture repeats per world unit
 uniform float stone_gain = 2.0;     // texture * tile colour * gain
 uniform float stone_normal_depth = 0.8;
 uniform float stone_rough_mul = 1.0; // per floor theme: obsidian and ice are glossier
+// Lit dungeon floors (DungeonShape): boxes run down to y = -3 and their
+// sides fade to black below the floor, so the edge of what you've seen falls
+// away into the void instead of showing a floating slab.
+uniform float sink_fade = 0.0;
 
 uniform float fog_on = 0.0;
 uniform sampler2D fog_tex : filter_linear, repeat_disable;
@@ -148,6 +152,7 @@ void fragment() {
 		// Dark foot where the side meets the floor (fake contact shadow).
 		float foot = smoothstep(0.0, 0.55, world_pos.y);
 		base *= mix(0.55, 1.0, foot);
+		base *= mix(1.0, smoothstep(-1.8, 0.0, world_pos.y), sink_fade);
 		if (courses > 0.5 && stone_on < 0.5) {
 			float fy = world_pos.y * 2.2;
 			float row = floor(fy);

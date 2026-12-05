@@ -183,19 +183,35 @@ static func cap_tint(zone_id: String) -> Color:
 ## the texture and hue from the theme palette. Per-theme sets come later
 ## through the Asset Gate (docs/dungeon-visuals/PLAN-other-floors-2026-12-05.md).
 static func apply_stone(mat: ShaderMaterial, tall: bool, zone_id: String = "dungeon_1") -> void:
-	var set_name := "d1_wall" if tall else "d1_floor"
-	var dir := "res://assets/textures/dungeon_1/"
-	var alb := load(dir + set_name + "_albedo.webp") as Texture2D
-	if alb == null:
+	var maps := stone_maps(tall)
+	if maps.is_empty():
 		return
 	mat.set_shader_parameter("stone_on", 1.0)
-	mat.set_shader_parameter("stone_albedo", alb)
-	mat.set_shader_parameter("stone_normal", load(dir + set_name + "_normal.webp") as Texture2D)
-	mat.set_shader_parameter("stone_rough", load(dir + set_name + "_roughness.webp") as Texture2D)
+	mat.set_shader_parameter("stone_albedo", maps[0])
+	mat.set_shader_parameter("stone_normal", maps[1])
+	mat.set_shader_parameter("stone_rough", maps[2])
 	mat.set_shader_parameter("stone_scale", 0.3 if tall else 0.2)
 	mat.set_shader_parameter("stone_gain", 2.0)
 	mat.set_shader_parameter("stone_normal_depth", 0.55)
 	mat.set_shader_parameter("stone_rough_mul", look(zone_id)["rough"] as float)
+
+
+# Stone maps stay loaded once used. Without this they were freed with the
+# terrain on every zone change and decoded and uploaded again (six 1024px
+# WebPs with mipmaps) on the next dungeon entry: part of the entry hitch.
+static var _stone := {}
+
+
+## [albedo, normal, roughness] for the wall or floor set, [] if missing.
+static func stone_maps(tall: bool) -> Array:
+	var set_name := "d1_wall" if tall else "d1_floor"
+	if not _stone.has(set_name):
+		var dir := "res://assets/textures/dungeon_1/"
+		var alb := load(dir + set_name + "_albedo.webp") as Texture2D
+		_stone[set_name] = [] if alb == null else [alb,
+			load(dir + set_name + "_normal.webp") as Texture2D,
+			load(dir + set_name + "_roughness.webp") as Texture2D]
+	return _stone[set_name] as Array
 
 
 func setup(parent: Node3D) -> void:

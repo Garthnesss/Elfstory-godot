@@ -16,6 +16,7 @@ const Grass := preload("res://grass.gd")
 const OakhavenDiorama := preload("res://oakhaven_diorama.gd")
 const Look := preload("res://look.gd")
 const DungeonLook := preload("res://dungeon_look.gd")
+const DungeonShape := preload("res://dungeon_shape.gd")
 ## Zones whose "floor" tiles grow meadow grass + wildflowers (grass.gd).
 const GRASS_ZONES := ["oakhaven", "overworld"]
 const MOVE_REPEAT := 0.16 # held-key step interval, seconds
@@ -299,6 +300,7 @@ func _ready() -> void:
 	if saving_enabled or force_title:
 		show_title()
 	_warm_enemy_figures()
+	_warm_dungeon_look()
 	_maybe_smoke_capture()
 
 
@@ -612,12 +614,17 @@ func rebuild_world() -> void:
 			else:
 				flat_items.append(item)
 
-	var flat_mm := make_multimesh(flat_items, false, is_town, zid)
+	# Lit dungeon floors get built-stone shape (DungeonShape): extra
+	# instances in the same two MultiMeshes, so no new draw calls.
+	var shape := {}
+	if DungeonLook.applies(zid) and not is_town:
+		shape = DungeonShape.pieces(tiles, TALL_HEIGHTS, DungeonLook.wall_color(zid))
+	var flat_mm := make_multimesh(flat_items, false, is_town, zid, shape)
 	if flat_mm != null:
 		if DungeonLook.applies(zid):
 			flat_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # the ground casts nothing visible
 		terrain_root.add_child(flat_mm)
-	var tall_mm := make_multimesh(tall_items, true, is_town, zid)
+	var tall_mm := make_multimesh(tall_items, true, is_town, zid, shape)
 	if tall_mm != null:
 		terrain_root.add_child(tall_mm)
 
@@ -710,7 +717,13 @@ func prop_scene(kind: String) -> PackedScene:
 	var stem := str((PROP_MODELS[kind] as Array)[0])
 	if not _prop_cache.has(stem):
 		var path := PROP_DIR + stem + ".glb"
-		_prop_cache[stem] = load(path) if ResourceLoader.exists(path) else null
+		if not ResourceLoader.exists(path):
+			_prop_cache[stem] = null
+		elif ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
+			_prop_cache[stem] = ResourceLoader.load_threaded_get(path)
+		else:
+			# load() joins the title warmup when that request is still running.
+			_prop_cache[stem] = load(path)
 	return _prop_cache[stem] as PackedScene
 
 
@@ -861,7 +874,9 @@ func fetch_placements() -> Array:
 
 ## One MultiMesh of unit boxes. Flat tiles top out at y = 0 (water sits
 ## lower, chests/fountains sit on top); tall kinds rise from y = -1.
-func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "") -> MultiMeshInstance3D:
+## shape: DungeonShape output for lit dungeon floors ({} elsewhere): wall
+## heights vary, boxes sink to DungeonShape.SINK, and its pieces are appended.
+func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "", shape: Dictionary = {}) -> MultiMeshInstance3D:
 	if items.is_empty():
 		return null
 	var mm := MultiMesh.new()
@@ -877,7 +892,9 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 	var box := BoxMesh.new()
 	box.size = Vector3.ONE
 	mm.mesh = box
-	mm.instance_count = items.size()
+	var extras: Array = (shape.get("tall" if tall else "flat", []) as Array)
+	var shaped := not shape.is_empty()
+	mm.instance_count = items.size() + extras.size()
 	for i: int in items.size():
 		var it: Dictionary = items[i] as Dictionary
 		var kind := str(it["kind"])
@@ -912,18 +929,37 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 			h = DungeonLook.POST_HEIGHT
 			basis = Basis.from_scale(Vector3(DungeonLook.POST_WIDTH, h, DungeonLook.POST_WIDTH))
 			c = DungeonLook.wall_color(zone_id).darkened(0.25)
+		elif shaped and kind == "wall":
+			# Run from the sink up to this wall's (uneven) top.
+			var top := DungeonShape.wall_top(shape["grid"] as Dictionary, ix, iy, shape["by_door"] as Dictionary)
+			bottom = DungeonShape.SINK
+			h = top - bottom
+			basis = Basis.from_scale(Vector3(gap, h, gap))
+		elif shaped and not tall and kind != "water" and is_equal_approx(bottom, -1.0):
+			# Floor tops stay at 0; the side runs down into the dark.
+			h -= DungeonShape.SINK + 1.0
+			bottom = DungeonShape.SINK
+			basis = Basis.from_scale(Vector3(gap, h, gap))
 		var origin := Vector3(float(ix), elev + bottom + h * 0.5, float(iy))
 		mm.set_instance_transform(i, Transform3D(basis, origin))
 		if _as_bool(it.get("used", false)):
 			c = c.darkened(0.45) # looted chest / spent brazier / attuned waystone
 		mm.set_instance_color(i, c)
 		mm.set_instance_custom_data(i, Color(enclosed, bed, 0.0, 0.0))
+	for j: int in extras.size():
+		var e: Array = extras[j] as Array
+		var k := items.size() + j
+		mm.set_instance_transform(k, e[0] as Transform3D)
+		mm.set_instance_color(k, e[1] as Color)
+		mm.set_instance_custom_data(k, Color(0.0, 0.0, 0.0, 0.0))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	var mat := ShaderMaterial.new()
 	mat.shader = TILE_SHADER
 	if DungeonLook.applies(zone_id):
 		DungeonLook.apply_stone(mat, tall, zone_id)
+	if shaped:
+		mat.set_shader_parameter("sink_fade", 1.0)
 	if tall:
 		mat.set_shader_parameter("courses", 1.0)
 		mat.set_shader_parameter("cutaway", 1.0)
@@ -1721,6 +1757,104 @@ func _warm_enemy_figures() -> void:
 		holder.add_child(n)
 		await get_tree().process_frame
 		n.queue_free()
+	if is_instance_valid(vp):
+		vp.queue_free()
+
+
+## The first stair down used to pay for the lit-dungeon look all at once:
+## volumetric fog, the mist FogVolume, the dust particles, the torch post
+## materials, the stone textures and the dual-paraboloid torch shadow
+## (frame hitches up to ~290 ms, audit 2026-12-03 #3). A tiny lit room with
+## the real DungeonLook and DungeonShape code is drawn for a few frames in a
+## private viewport while the title is up, then freed. The main camera never
+## sees it.
+func _warm_dungeon_look() -> void:
+	var zid := "dungeon_1"
+	# The sculpted props were loaded on the first floor's terrain build, on
+	# the main thread. Load them in the background now.
+	var prop_kinds: Array[String] = []
+	for kind: Variant in PROP_MODELS:
+		var path := PROP_DIR + str((PROP_MODELS[kind] as Array)[0]) + ".glb"
+		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+			prop_kinds.append(str(kind))
+	var vp := SubViewport.new()
+	vp.name = "DungeonWarmup"
+	vp.own_world_3d = true
+	vp.size = Vector2i(64, 64)
+	vp.handle_input_locally = false
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var env_node := WorldEnvironment.new()
+	var env: Environment = null
+	var src := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if src != null and src.environment != null:
+		env = src.environment.duplicate(true) as Environment
+		env.ssao_enabled = false # full-screen passes, already compiled by the title
+		env.ssil_enabled = false
+		env.glow_enabled = false
+		env_node.environment = env
+	var holder := Node3D.new()
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-60.0, 30.0, 0.0)
+	var torch := OmniLight3D.new()
+	torch.position = Vector3(2.0, 1.9, 2.0)
+	var cam := Camera3D.new()
+	cam.current = true
+	cam.fov = 60.0
+	cam.position = Vector3(2.0, 7.0, 6.5)
+	cam.rotation_degrees = Vector3(-55.0, 0.0, 0.0)
+	vp.add_child(env_node)
+	vp.add_child(light)
+	vp.add_child(torch)
+	vp.add_child(cam)
+	vp.add_child(holder)
+	add_child(vp)
+	var look := DungeonLook.new()
+	look.setup(holder)
+	if env != null:
+		look.apply_env(zid, env, light, torch)
+	var tiles: Array = [
+		["wall", "wall", "wall", "wall", "wall"],
+		["wall", "floor", "floor", "torch", "wall"],
+		["wall", "floor", "floor", "floor", "wall"],
+		["wall", "wall", "floor", "wall", "wall"],
+		["wall", "floor", "floor", "floor", "wall"],
+	]
+	look.build(tiles, zid)
+	for t: Variant in look.torches:
+		((t as Array)[1] as Node3D).visible = true
+	# make_multimesh records its materials for the live terrain; keep those.
+	var keep_cut := cutaway_mat
+	var keep_fog := fog_mats.size()
+	var shape := DungeonShape.pieces(tiles, TALL_HEIGHTS, DungeonLook.wall_color(zid))
+	var flat: Array = []
+	var tall: Array = []
+	for y: int in tiles.size():
+		for x: int in (tiles[y] as Array).size():
+			var k := str((tiles[y] as Array)[x])
+			(tall if TALL_HEIGHTS.has(k) else flat).append({"x": x, "y": y, "kind": k, "used": false})
+	for mmi: MultiMeshInstance3D in [make_multimesh(flat, false, false, zid, shape), make_multimesh(tall, true, false, zid, shape)]:
+		if mmi != null:
+			holder.add_child(mmi)
+	cutaway_mat = keep_cut
+	fog_mats.resize(keep_fog)
+	for i: int in 4:
+		await get_tree().process_frame
+	# Each prop drawn once under the torch, so its materials compile here.
+	for kind: String in prop_kinds:
+		var path := PROP_DIR + str((PROP_MODELS[kind] as Array)[0]) + ".glb"
+		var spins := 0
+		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS and spins < 300:
+			await get_tree().process_frame
+			spins += 1
+		if not is_instance_valid(vp):
+			return
+		var model := make_prop_model(kind, false)
+		if model == null:
+			continue
+		model.position = Vector3(2.0, 0.0, 2.0)
+		holder.add_child(model)
+		await get_tree().process_frame
+		model.queue_free()
 	if is_instance_valid(vp):
 		vp.queue_free()
 
