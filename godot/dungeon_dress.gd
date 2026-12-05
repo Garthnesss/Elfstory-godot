@@ -58,7 +58,7 @@ const DRESS := {
 }
 
 const PAINT := Color(0.0, 0.0, 1.0, 0.0)
-const COAL_GLOW := 1.8
+const COAL_GLOW := 0.55 # Forward+ glow and tonemapping wash anything brighter to cream
 const BANNER_TOP := 1.62 # under the lowest unbroken wall top (1.94)
 const FACE := 0.49 # how far out from the tile centre wall pieces sit (origin stays in the wall tile)
 
@@ -205,7 +205,14 @@ static func _brazier(out: Array, x: int, y: int, corner: Vector2i, d: Dictionary
 		out.append([_box(c + fwd * s * 0.165 + Vector3(0, 0.62, 0), Vector3(0.34, 0.05, 0.03), yaw), iron.lightened(0.06), PAINT])
 		out.append([_box(c + side * s * 0.165 + Vector3(0, 0.62, 0), Vector3(0.03, 0.05, 0.34), yaw), iron.lightened(0.06), PAINT])
 	# Coals, a deep ember colour: the glow is what makes them read, not a pale top.
-	out.append([_box(c + Vector3(0, 0.6, 0), Vector3(0.28, 0.03, 0.28), yaw), coal.darkened(0.55), Color(0.0, 0.0, 1.0, COAL_GLOW)])
+	out.append([_box(c + Vector3(0, 0.6, 0), Vector3(0.28, 0.03, 0.28), yaw), _ember(coal), Color(0.0, 0.0, 1.0, COAL_GLOW)])
+
+
+## The coal colour: the theme flame pushed deeper and more saturated, so it
+## stays a hue under glow instead of going pale.
+static func _ember(flame: Color) -> Color:
+	var c := Color.from_hsv(flame.h, minf(1.0, flame.s * 1.25 + 0.2), flame.v * 0.55)
+	return c
 
 
 ## A few bones on the floor, sometimes with a skull.
