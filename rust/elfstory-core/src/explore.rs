@@ -2,7 +2,7 @@
 //! front-end needs. One step per call, so the view can animate and the player
 //! can interrupt.
 
-use crate::combat::{find_auto_explore_target, find_path_points};
+use crate::combat::{find_auto_explore_target, find_path_points, has_line_of_sight};
 use crate::session::{GameSession, SessionEvent};
 use crate::types::*;
 use serde_json::{json, Value};
@@ -14,7 +14,14 @@ impl GameSession {
             return Some("Not now.");
         }
         let z = self.zone();
-        if !z.is_town && z.enemies.iter().any(|e| e.hp > 0 && z.tiles[e.y as usize][e.x as usize].visible) {
+        let (px, py) = (self.player.x, self.player.y);
+        // A lit tile is not enough: the 72-ray sweep peeks round wall corners,
+        // so a foe there can't see or reach you. Only one in clear sight stops
+        // the walk, the same test enemies use to spot the player.
+        let in_sight = |e: &Enemy| {
+            e.hp > 0 && z.tiles[e.y as usize][e.x as usize].visible && has_line_of_sight(z, px, py, e.x, e.y)
+        };
+        if !z.is_town && z.enemies.iter().any(in_sight) {
             return Some("Enemy sighted!");
         }
         if f64::from(self.player.hp) < f64::from(self.derived().max_hp) * 0.35 {
@@ -162,6 +169,70 @@ mod tests {
         s.zone_mut().enemies.clear();
         s.player.hp = 1;
         assert_eq!(s.auto_explore_step().unwrap_err(), "Low health!");
+    }
+
+    /// Dec 3 audit #1: a foe on a lit tile round a wall corner froze both
+    /// walks for 900 turns. Only a foe in line of sight may stop them.
+    #[test]
+    fn a_foe_behind_a_wall_does_not_stop_the_walk() {
+        // Player, wall, foe in a row; the foe's tile lit as a corner peek leaves it.
+        let scene = |wall: bool| {
+            let mut s = GameSession::new_game("G", StarterClass::Vanguard, 2);
+            s.debug_warp(ZoneId::Dungeon(1), -1, -1);
+            s.zone_mut().enemies.truncate(1);
+            let (px, py) = (s.player.x, s.player.y);
+            let ex = if px + 2 < s.zone().width { px + 2 } else { px - 2 };
+            let z = s.zone_mut();
+            z.enemies[0].x = ex;
+            z.enemies[0].y = py;
+            z.enemies[0].hp = z.enemies[0].hp.max(1);
+            z.tiles[py as usize][ex as usize].visible = true;
+            z.tiles[py as usize][((px + ex) / 2) as usize].blocks_sight = wall;
+            let far = z.tiles.iter().flatten()
+                .find(|t| t.explored && t.walkable && (t.x - px).abs() + (t.y - py).abs() > 4)
+                .map(|t| (t.x, t.y))
+                .unwrap();
+            (s, far)
+        };
+        let sighted = |r: Result<SessionEvent, String>| r.err().as_deref() == Some("Enemy sighted!");
+        let (mut s, _) = scene(true);
+        assert!(!sighted(s.auto_explore_step()), "auto-explore halts for a foe behind a wall");
+        let (mut s, far) = scene(true);
+        assert!(!sighted(s.travel_step(far.0, far.1)), "click-to-walk halts for a foe behind a wall");
+        // Same foe with the wall gone is in sight, and both walks stop.
+        let (mut s, _) = scene(false);
+        assert!(sighted(s.auto_explore_step()));
+        let (mut s, far) = scene(false);
+        assert!(sighted(s.travel_step(far.0, far.1)));
+    }
+
+    /// Dec 3 audit #2: auto-explore said "Floor explored." with the ledger
+    /// still in the Floor 1 cache, so Vance's quest never completed.
+    #[test]
+    fn auto_explore_collects_the_floor_one_quest_cache() {
+        let mut checked = 0;
+        for seed in 1..12 {
+            let mut s = GameSession::new_game("G", StarterClass::Vanguard, seed);
+            s.debug_warp(ZoneId::Dungeon(1), -1, -1);
+            let has_cache = s.zone().tiles.iter().flatten().any(|t| t.kind == TileKind::ContrabandCache);
+            if !has_cache {
+                continue;
+            }
+            for _ in 0..4000 {
+                s.zone_mut().enemies.clear();
+                s.player.hp = s.derived().max_hp;
+                s.player.statuses.clear();
+                if s.active_prompt.is_some() {
+                    s.close_prompt();
+                }
+                if s.auto_explore_step().is_err() || s.current != ZoneId::Dungeon(1) {
+                    break;
+                }
+            }
+            assert!(s.player.inventory.iter().any(|i| i.quest_tag.as_deref() == Some("smuggler_ledger")), "seed {seed}: walked past the cache");
+            checked += 1;
+        }
+        assert!(checked >= 8, "only {checked} seeds had a cache");
     }
 
     #[test]
