@@ -672,8 +672,8 @@ fn auto_bfs_search(
     None
 }
 
-/// Port of `findAutoExploreTarget`: loot → unopened chest → frontier →
-/// stop *beside* the descent stairs (never step on them) → done.
+/// Port of `findAutoExploreTarget`: loot → unopened chest or quest cache →
+/// frontier → stop *beside* the descent stairs (never step on them) → done.
 pub fn find_auto_explore_target(zone: &ZoneMap, px: i32, py: i32) -> AutoExploreResult {
     if let Some(step) = auto_bfs_search(zone, px, py, &|z, x, y| {
         z.loot.iter().any(|l| l.x == x && l.y == y)
@@ -681,7 +681,12 @@ pub fn find_auto_explore_target(zone: &ZoneMap, px: i32, py: i32) -> AutoExplore
         return AutoExploreResult { next_step: Some(step), reason: AutoExploreReason::Loot };
     }
     if let Some(step) = auto_bfs_search(zone, px, py, &|z, x, y| {
-        tile_at(z, x, y).map_or(false, |t| t.kind == TileKind::Chest && t.used != Some(true))
+        tile_at(z, x, y).is_some_and(|t| {
+            // Quest pickups loot on step like a chest; skipping them left the
+            // Floor 1 ledger behind on a floor reported as explored.
+            matches!(t.kind, TileKind::Chest | TileKind::ContrabandCache | TileKind::HerbNode)
+                && t.used != Some(true)
+        })
     }) {
         return AutoExploreResult { next_step: Some(step), reason: AutoExploreReason::Chest };
     }

@@ -7,7 +7,7 @@ An AI may write PLANNED or UNPLAYED. Only Garth writes PLAYED or VERIFIED.
 | Feature | State | Evidence |
 |---|---|---|
 | Pack, equipment, shop selling and tempering, attributes, capstones | UNPLAYED | `pack.rs` 11 tests, `ui_check.gd` 16 checks |
-| Fog of war, auto-explore, click to walk, gamepad, pause and options | UNPLAYED | `explore.rs` 3 tests, `ui_check.gd`, captures |
+| Fog of war, auto-explore, click to walk, gamepad, pause and options | UNPLAYED | `explore.rs` 5 tests, `ui_check.gd`, captures |
 | All 10 quests completable, hazards, ending, New Game+ | UNPLAYED | `session.rs` tests, 138 Rust tests in all |
 | Optional town rebuilding on the Pitch C layout (stand at a staked lot, F; T shows progress) | UNPLAYED | `town_layout.rs` and `session.rs` tests, `ui_check.gd`, captures of all three lots |
 | Hover look: a cursor on the tile under the mouse, and a card for a foe, person, loot, or named tile | UNPLAYED | `look.gd`, `look_check.gd` |
