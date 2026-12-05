@@ -524,8 +524,8 @@ func apply_zone_mood(zone_id: String) -> void:
 		if dungeon_look.root != null:
 			dungeon_look.apply_env(zone_id, env, sun, player_torch)
 	if DungeonLook.applies(zone_id):
-		mood_floor = DungeonLook.FLOOR_COLOR
-		mood_wall = DungeonLook.WALL_COLOR
+		mood_floor = DungeonLook.floor_color(zone_id)
+		mood_wall = DungeonLook.wall_color(zone_id)
 	_sync_music(zone_id)
 
 
@@ -911,7 +911,7 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 			# A slim stone post; DungeonLook puts the brazier and flame on top.
 			h = DungeonLook.POST_HEIGHT
 			basis = Basis.from_scale(Vector3(DungeonLook.POST_WIDTH, h, DungeonLook.POST_WIDTH))
-			c = DungeonLook.WALL_COLOR.darkened(0.25)
+			c = DungeonLook.wall_color(zone_id).darkened(0.25)
 		var origin := Vector3(float(ix), elev + bottom + h * 0.5, float(iy))
 		mm.set_instance_transform(i, Transform3D(basis, origin))
 		if _as_bool(it.get("used", false)):
@@ -923,12 +923,12 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 	var mat := ShaderMaterial.new()
 	mat.shader = TILE_SHADER
 	if DungeonLook.applies(zone_id):
-		DungeonLook.apply_stone(mat, tall)
+		DungeonLook.apply_stone(mat, tall, zone_id)
 	if tall:
 		mat.set_shader_parameter("courses", 1.0)
 		mat.set_shader_parameter("cutaway", 1.0)
 		if DungeonLook.applies(zone_id):
-			mat.set_shader_parameter("cap_tint", DungeonLook.CAP_TINT)
+			mat.set_shader_parameter("cap_tint", DungeonLook.cap_tint(zone_id))
 		cutaway_mat = mat
 	fog_mats.append(mat)
 	mmi.material_override = mat

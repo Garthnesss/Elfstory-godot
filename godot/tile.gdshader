@@ -27,6 +27,7 @@ uniform sampler2D stone_rough : hint_roughness_r, filter_linear_mipmap_anisotrop
 uniform float stone_scale = 0.4;    // texture repeats per world unit
 uniform float stone_gain = 2.0;     // texture * tile colour * gain
 uniform float stone_normal_depth = 0.8;
+uniform float stone_rough_mul = 1.0; // per floor theme: obsidian and ice are glossier
 
 uniform float fog_on = 0.0;
 uniform sampler2D fog_tex : filter_linear, repeat_disable;
@@ -118,7 +119,7 @@ void fragment() {
 		// Wall tops stay quiet: mostly flat paint, a hint of the stone.
 		base *= (top && courses > 0.5) ? mix(vec3(1.15), stex, 0.3) : stex;
 		base *= mix(0.94, 1.04, mott); // keep a little painted variation
-		rough = texture(stone_rough, suv).r;
+		rough = texture(stone_rough, suv).r * stone_rough_mul;
 		vec3 tn = texture(stone_normal, suv).rgb * 2.0 - 1.0;
 		tn.xy *= stone_normal_depth;
 		vec3 N = normalize(local_nrm);
