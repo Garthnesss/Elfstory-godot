@@ -288,6 +288,7 @@ func _ready() -> void:
 	build_ui()
 	build_screens()
 	session.new_game("Garth", "Vanguard", 20261120)
+	DevCheats.wire(self) # dev console cheats (debug builds)
 	var force_title := false
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--elfstory-capture="):
