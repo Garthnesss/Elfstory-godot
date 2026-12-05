@@ -97,6 +97,9 @@ pub struct GameSession {
     kills_this_delve: i32,
     seq: u32,
     last_death: Option<Value>,
+    /// Dev console god mode (set only by the debug bridge): foes, DoTs and
+    /// bursts deal the player 0 damage. Never saved.
+    pub god_mode: bool,
 }
 
 impl GameSession {
@@ -215,6 +218,7 @@ impl GameSession {
             kills_this_delve: 0,
             seq: 1000,
             last_death: None,
+            god_mode: false,
         };
         s.say("Welcome to Oakhaven Waystation. Warden Vance holds watch at the breach ahead; the Sunken Reliquary stairs descend into the pit.");
         s.refresh_visibility();
@@ -552,7 +556,7 @@ impl GameSession {
         if enemy.archetype == EnemyArchetype::SporeHulk {
             self.fx("spore_burst", enemy.x, enemy.y);
             if crate::combat::chebyshev(self.player.x, self.player.y, enemy.x, enemy.y) <= 1 {
-                let burst_dmg = 6 + self.zone().depth * 2;
+                let burst_dmg = if self.god_mode { 0 } else { 6 + self.zone().depth * 2 };
                 self.player.hp -= burst_dmg;
                 crate::combat::apply_status(&mut self.player.statuses, StatusKind::Poison, 3, 3);
                 self.fx_amt("player_hit", self.player.x, self.player.y, 0, 0, burst_dmg);
@@ -891,6 +895,47 @@ impl GameSession {
         self.active_dialogue = None;
         let entry = if x >= 0 { Some(Pos::new(x, y)) } else { None };
         self.enter_zone_at(id, entry, true)
+    }
+
+    /// What the dev console can unlock (debug bridge builds only).
+    pub const DEBUG_UNLOCKS: [&'static str; 4] = ["highspire", "cinderwatch", "town", "story"];
+
+    /// Dev console helper (debug bridge builds only). highspire: Citadel
+    /// access; cinderwatch: the Ash Gate (as if Reliquary Floor 3 was
+    /// reached); town: Blacksmith built at Pondside and population Tier 3;
+    /// story: Malakor defeated (ending and New Game+). False if unknown.
+    pub fn debug_unlock(&mut self, what: &str) -> bool {
+        match what {
+            "highspire" => self.flags.citadel_access = true,
+            "cinderwatch" => {
+                if !self.flags.discovered_zones.contains(&ZoneId::Dungeon(3)) {
+                    self.flags.discovered_zones.push(ZoneId::Dungeon(3));
+                }
+            }
+            "town" => {
+                let lot = if self.town.blacksmith_complete { None } else { Some(BlacksmithLot::Pondside) };
+                let pop = self.town.population.max(crate::town::POP_TIER_THRESHOLDS[2]);
+                self.debug_set_town(pop, lot);
+            }
+            "story" => self.flags.malakor_defeated = Some(true),
+            _ => return false,
+        }
+        true
+    }
+
+    /// What the dev console can set (debug bridge builds only).
+    pub const DEBUG_CURRENCIES: [&'static str; 3] = ["gold", "skill_points", "attribute_points"];
+
+    /// Dev console helper (debug bridge builds only); negative amounts become 0.
+    pub fn debug_set_currency(&mut self, which: &str, amount: i32) -> bool {
+        let amount = amount.max(0);
+        match which {
+            "gold" => self.player.gold = amount,
+            "skill_points" => self.player.skill_points = amount,
+            "attribute_points" => self.player.attribute_points = amount,
+            _ => return false,
+        }
+        true
     }
 
     /// Dev/capture helper (debug bridge builds only): configure `town` at a
@@ -2398,6 +2443,26 @@ fn shown_kind(t: &Tile) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn debug_unlocks_and_currencies() {
+        let mut s = GameSession::new_game("Garth", StarterClass::Vanguard, 7);
+        for id in GameSession::DEBUG_UNLOCKS {
+            assert!(s.debug_unlock(id), "{id}");
+        }
+        assert!(!s.debug_unlock("nope"));
+        assert!(s.flags.citadel_access);
+        assert!(s.flags.discovered_zones.contains(&ZoneId::Dungeon(3)));
+        assert!(s.town.blacksmith_complete);
+        assert_eq!(crate::town::population_tier(&s.town), 3);
+        assert_eq!(s.flags.malakor_defeated, Some(true));
+        assert!(s.debug_unlock("town"), "unlocking the town twice is safe");
+        assert!(s.debug_set_currency("gold", 9999));
+        assert!(s.debug_set_currency("skill_points", 5));
+        assert!(s.debug_set_currency("attribute_points", -3));
+        assert!(!s.debug_set_currency("gems", 1));
+        assert_eq!((s.player.gold, s.player.skill_points, s.player.attribute_points), (9999, 5, 0));
+    }
 
     /// BFS next step toward (tx, ty) that treats enemy-occupied tiles as
     /// passable (so the walker bump-fights through chokepoints the way a

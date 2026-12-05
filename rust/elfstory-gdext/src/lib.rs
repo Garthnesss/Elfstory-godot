@@ -65,12 +65,14 @@ fn event_name(ev: SessionEvent) -> String {
 struct ElfStorySession {
     base: Base<RefCounted>,
     inner: Option<GameSession>,
+    /// Dev console god mode; carried into every new or loaded game.
+    god: bool,
 }
 
 #[godot_api]
 impl IRefCounted for ElfStorySession {
     fn init(base: Base<RefCounted>) -> Self {
-        Self { base, inner: None }
+        Self { base, inner: None, god: false }
     }
 }
 
@@ -83,6 +85,7 @@ impl ElfStorySession {
             parse_class(&starter_class.to_string()),
             seed as u32,
         ));
+        self.apply_god();
     }
 
     /// New game with a difficulty id ("story" / "standard" / "hardened";
@@ -96,6 +99,7 @@ impl ElfStorySession {
             seed as u32,
             tier,
         ));
+        self.apply_god();
     }
 
     #[func]
@@ -237,6 +241,7 @@ impl ElfStorySession {
         match GameSession::load_from_dir(&dir.to_string(), slot_id(slot)) {
             Ok(s) => {
                 self.inner = Some(s);
+                self.apply_god();
                 GString::from("ok")
             }
             Err(e) => GString::from(&e),
@@ -435,6 +440,42 @@ impl ElfStorySession {
         self.inner.as_mut().is_some_and(|s| s.ascend())
     }
 
+    /// Dev console (debug builds): god mode, kept across new and loaded games.
+    #[cfg(debug_assertions)]
+    #[func]
+    fn debug_set_god(&mut self, on: bool) {
+        self.god = on;
+        self.apply_god();
+    }
+
+    /// Dev console (debug builds): unlock ids, comma-separated.
+    #[cfg(debug_assertions)]
+    #[func]
+    fn debug_unlockables(&self) -> GString {
+        GString::from(&GameSession::DEBUG_UNLOCKS.join(","))
+    }
+
+    /// Dev console (debug builds): see GameSession::debug_unlock.
+    #[cfg(debug_assertions)]
+    #[func]
+    fn debug_unlock(&mut self, what: GString) -> bool {
+        self.inner.as_mut().is_some_and(|s| s.debug_unlock(&what.to_string()))
+    }
+
+    /// Dev console (debug builds): currency ids, comma-separated.
+    #[cfg(debug_assertions)]
+    #[func]
+    fn debug_currencies(&self) -> GString {
+        GString::from(&GameSession::DEBUG_CURRENCIES.join(","))
+    }
+
+    /// Dev console (debug builds): set gold, skill_points or attribute_points.
+    #[cfg(debug_assertions)]
+    #[func]
+    fn debug_set_currency(&mut self, which: GString, amount: i32) -> bool {
+        self.inner.as_mut().is_some_and(|s| s.debug_set_currency(&which.to_string(), amount))
+    }
+
     /// Dev/capture only (debug builds): show the ending without the fight.
     #[cfg(debug_assertions)]
     #[func]
@@ -480,6 +521,15 @@ impl ElfStorySession {
                 GString::from(&serde_json::to_string(&placements).unwrap_or_else(|_| "[]".into()))
             }
             None => GString::from("[]"),
+        }
+    }
+}
+
+impl ElfStorySession {
+    fn apply_god(&mut self) {
+        let god = self.god;
+        if let Some(s) = &mut self.inner {
+            s.god_mode = god;
         }
     }
 }

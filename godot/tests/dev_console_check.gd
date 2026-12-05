@@ -6,6 +6,9 @@ const DIR: String = "user://dev_console_check"
 var _fails: int = 0
 var _unlocked: PackedStringArray = []
 var _money: Dictionary[String, int] = {}
+## A game may wire its own hooks at startup; the check clears them while it runs and puts them back.
+const HOOKS: PackedStringArray = ["reset_progress_hook", "unlockables_hook", "unlock_hook", "currencies_hook",
+		"set_currency_hook"]
 
 
 func _initialize() -> void:
@@ -17,8 +20,16 @@ func _initialize() -> void:
 		_finish()
 		return
 	_clean(DIR)
+	var god_was: bool = console.get("god_mode") == true
 	_check_commands(console)
+	console.set("god_mode", god_was)
+	var saved: Dictionary[String, Callable] = {}
+	for hook: String in HOOKS:
+		saved[hook] = console.get(hook)
+		console.set(hook, Callable())
 	_check_hooks(console)
+	for hook: String in HOOKS:
+		console.set(hook, saved[hook])
 	_check_errors(console, error_log)
 	_check_crash(error_log)
 	_clean(DIR)
@@ -26,6 +37,7 @@ func _initialize() -> void:
 
 
 func _check_commands(console: Node) -> void:
+	console.set("god_mode", false)
 	var help: String = _run(console, "help")
 	for command: String in ["reset_progress", "unlock", "currency", "god", "fps", "fps_cap", "vsync", "stats",
 			"gc", "errors", "crashes", "report", "overlay"]:

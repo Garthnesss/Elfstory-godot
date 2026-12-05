@@ -1215,6 +1215,7 @@ impl GameSession {
             let labels: Vec<String> =
                 incoming_dots.iter().map(|s| s.kind.as_str().to_uppercase()).collect();
             let labels = labels.join(" / ");
+            let dmg = if self.god_mode { 0 } else { dmg };
             self.player.hp -= dmg;
             self.fx_amt("player_hit", px, py, 0, 0, dmg);
             self.say(&format!("{labels} sears you for {dmg} dmg!"));
@@ -1339,6 +1340,7 @@ impl GameSession {
                         }
                     } else {
                         let mitigated = 2.max(intent.damage - (stats.def as f64 * 0.7).round() as i32);
+                        let mitigated = if self.god_mode { 0 } else { mitigated };
                         self.player.hp -= mitigated;
                         self.fx_amt("player_hit", px, py, px - enemy.x, py - enemy.y, mitigated);
                         self.say(&format!("{} lands {} for {mitigated} dmg!", enemy.name, intent.label));
@@ -1407,6 +1409,7 @@ impl GameSession {
                     let chilled = enemy.statuses.iter().any(|s| s.kind == StatusKind::Chilled);
                     let raw = if chilled { (enemy.atk as f64 * 0.65).round() as i32 } else { enemy.atk };
                     let dmg = 1.max(raw - (stats.def as f64 * 0.65).round() as i32);
+                    let dmg = if self.god_mode { 0 } else { dmg };
                     self.player.hp -= dmg;
                     self.fx_amt("player_hit", px, py, px - enemy.x, py - enemy.y, dmg);
                     self.say(&format!("{} hits you for {dmg} dmg.", enemy.name));
@@ -1651,6 +1654,29 @@ mod tests {
         // Rank 2 shield: (2t, +4) lasts a full 2 enemy turns after casting.
         let sh = s.player.statuses.iter().find(|x| x.kind == StatusKind::Shielded).unwrap();
         assert_eq!((sh.turns, sh.potency), (2, 4));
+    }
+
+    #[test]
+    fn god_mode_takes_no_damage_from_foes_or_dots() {
+        let hurt = |god: bool| -> (i32, i32) {
+            let mut s = arena(StarterClass::Vanguard);
+            s.god_mode = god;
+            add_enemy(&mut s, 8, 7, 400);
+            add_enemy(&mut s, 6, 7, 400);
+            for e in s.zone_mut().enemies.iter_mut() {
+                e.alerted = true;
+            }
+            crate::combat::apply_status(&mut s.player.statuses, StatusKind::Poison, 5, 4);
+            let hp = s.player.hp;
+            for _ in 0..6 {
+                s.wait_turn();
+            }
+            (hp, s.player.hp)
+        };
+        let (before, after) = hurt(false);
+        assert!(after < before, "sanity: foes and poison hurt without god mode");
+        let (before, after) = hurt(true);
+        assert_eq!(after, before, "god mode: no damage");
     }
 
     #[test]
