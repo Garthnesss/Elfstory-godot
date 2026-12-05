@@ -619,7 +619,7 @@ func rebuild_world() -> void:
 	# instances in the same two MultiMeshes, so no new draw calls.
 	var shape := {}
 	if DungeonLook.applies(zid) and not is_town:
-		shape = DungeonShape.pieces(tiles, TALL_HEIGHTS, DungeonLook.wall_color(zid))
+		shape = DungeonShape.pieces(tiles, TALL_HEIGHTS, DungeonLook.wall_color(zid), DungeonLook.theme_for(zid), DungeonLook.look(zid)["flame"] as Color)
 	var flat_mm := make_multimesh(flat_items, false, is_town, zid, shape)
 	if flat_mm != null:
 		if DungeonLook.applies(zid):
@@ -664,8 +664,8 @@ func rebuild_world() -> void:
 	# draw the town's buildings at their Oakhaven tile coordinates.
 	if is_oakhaven:
 		build_landmarks(placements)
-		var oak_scene := ResourceLoader.load("res://assets/models/oakhaven_oak.glb") as PackedScene
-		var plat_scene := ResourceLoader.load("res://assets/models/oakhaven_platypus.glb") as PackedScene
+		var oak_scene := town_scene("res://assets/models/oakhaven_oak.glb")
+		var plat_scene := town_scene("res://assets/models/oakhaven_platypus.glb")
 		OakhavenDiorama.build(landmarks_root, tiles, oak_scene, plat_scene, forge_lights)
 	_build_story_props(zone)
 	dungeon_look.build(tiles, zid)
@@ -883,7 +883,7 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.use_custom_data = true # r = 1: wall fully enclosed by wall (dark rock cap)
+	mm.use_custom_data = true # r = 1: wall fully enclosed by wall (dark rock cap); g: pond bed; b/a: DungeonDress paint/glow
 	var wall_set := {}
 	if tall and not is_town:
 		for it_var: Variant in items:
@@ -952,7 +952,8 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 		var k := items.size() + j
 		mm.set_instance_transform(k, e[0] as Transform3D)
 		mm.set_instance_color(k, e[1] as Color)
-		mm.set_instance_custom_data(k, Color(0.0, 0.0, 0.0, 0.0))
+		# DungeonDress pieces carry their own (painted / glow) custom data.
+		mm.set_instance_custom_data(k, e[2] as Color if e.size() > 2 else Color(0.0, 0.0, 0.0, 0.0))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	var mat := ShaderMaterial.new()
@@ -1125,9 +1126,9 @@ func build_landmarks(placements: Array) -> void:
 		else:
 			var path := "res://assets/models/" + fname
 			if fname != "" and ResourceLoader.exists(path):
-				var packed: Resource = load(path)
-				if packed is PackedScene:
-					node = (packed as PackedScene).instantiate() as Node3D
+				var packed := town_scene(path)
+				if packed != null:
+					node = packed.instantiate() as Node3D
 					var aabb := scene_aabb(node)
 					var w := maxf(aabb.size.x, aabb.size.z)
 					if w > 0.01:
@@ -1165,6 +1166,20 @@ func build_landmarks(placements: Array) -> void:
 				forge_lights.append(omni)
 
 	build_lot_markers()
+
+
+## Oakhaven's .glb models (town lots, the oak, the platypus), kept loaded for
+## the whole session. Without this they were freed on the way into a dungeon
+## and parsed again on every walk back into town: ~80-100 ms on the main
+## thread right as Oakhaven appeared. They are loaded at boot anyway (the game
+## starts in Oakhaven), so holding them costs no extra load time.
+var _town_scene_cache := {} # path -> PackedScene (or null when missing)
+
+
+func town_scene(path: String) -> PackedScene:
+	if not _town_scene_cache.has(path):
+		_town_scene_cache[path] = load(path) as PackedScene if ResourceLoader.exists(path) else null
+	return _town_scene_cache[path] as PackedScene
 
 
 ## Trodden-dirt Decal under a building so it sits *in* the ground instead
@@ -1826,7 +1841,7 @@ func _warm_dungeon_look() -> void:
 	# make_multimesh records its materials for the live terrain; keep those.
 	var keep_cut := cutaway_mat
 	var keep_fog := fog_mats.size()
-	var shape := DungeonShape.pieces(tiles, TALL_HEIGHTS, DungeonLook.wall_color(zid))
+	var shape := DungeonShape.pieces(tiles, TALL_HEIGHTS, DungeonLook.wall_color(zid), DungeonLook.theme_for(zid), DungeonLook.look(zid)["flame"] as Color)
 	var flat: Array = []
 	var tall: Array = []
 	for y: int in tiles.size():
