@@ -26,9 +26,9 @@ Launch with `gdp play godot`. One sitting, one question.
 
 ### Needs Garth's decision
 - **Shops never restock.** Buying now removes the item (the web rule; before, shelves were infinite). Potions are therefore finite per merchant. Restock on each alive return is a small change if you want it.
-- **Public repository, about 290 MB, no license file.** It holds every concept and gate render. Private, or trimmed, or licensed: your call. Binaries stay out of LFS until then.
-- **Only the Vanguard has a figure.** Shadowcraft, Runecaster and Wanderer play as a capsule.
-- **No music in the game.**
+- **Public repository, about 420 MB of history (2026-12-05), no license file.** It holds every concept and gate render. Private, or trimmed, or licensed: your call. Binaries stay out of LFS until then.
+- ~~**Only the Vanguard has a figure.**~~ **Landed 2026-12-02 (`c3177fc`):** Shadowcraft, Runecaster and Wanderer have figures, plus the Starlight Owl companion. Unplayed.
+- ~~**No music in the game.**~~ **Landed 2026-12-02 (`c3177fc`):** three looping tracks on the Music bus: Oakhaven (town), Silverwood (Vale), Reliquary (dungeons). Unheard by Garth.
 
 ### Measured (1280x720, this Mac)
 | | Before | After |
