@@ -237,14 +237,15 @@ void fragment() {
 			float rime = smoothstep(0.45, 0.9, fbm(world_pos.xz * 9.0));
 			ALBEDO *= mix(vec3(1.0), vec3(1.25, 1.4, 1.6), rime * 0.6); // after the fog, so scale it
 			float puff = pow(0.5 + 0.5 * sin(TIME * 1.6 + ph), 3.0);
-			e = COLOR.rgb * slot * (0.35 + 1.6 * puff);
+			// Kept under ~1: Forward+ glow washes brighter emission to white.
+			e = COLOR.rgb * vec3(0.55, 0.8, 1.0) * slot * (0.15 + 0.5 * puff);
 		} else if (hazard == 2) {
 			// Ember crust: black crust over glowing cracks that breathe.
 			float n = fbm(world_pos.xz * 5.0 + ph);
 			float crack = 1.0 - smoothstep(0.0, 0.06, abs(n - 0.5));
 			ALBEDO *= mix(0.45, 1.0, crack);
 			float breathe = 0.65 + 0.35 * sin(TIME * 1.3 + ph + n * 4.0);
-			e = COLOR.rgb * crack * breathe * 1.6;
+			e = COLOR.rgb * vec3(1.0, 0.75, 0.6) * crack * breathe * 0.6;
 		} else {
 			// Shock rune: a ring, a cross and a flicker.
 			float r = length(q);
