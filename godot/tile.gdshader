@@ -51,7 +51,9 @@ varying vec3 box_scale;
 varying float interior;
 varying float bed;
 // DungeonDress set dressing (Main.gd custom data b/a): painted pieces (cloth,
-// bone, iron) skip the stone texture; glow > 0 makes brazier coals emissive.
+// bone, iron) skip the stone texture (b = 1); glow > 0 makes brazier coals
+// emissive. Floor hazards on lit floors (b = 2..5, Main.gd HAZARD_FX): the
+// tile top gets an animated glow of its own, a = strength.
 varying float paint;
 varying float glow;
 
@@ -120,7 +122,8 @@ void fragment() {
 	float mott = fbm(face_uv * 2.6 + tile_origin.xz * 0.13);
 	float rough = 0.92;
 	vec3 stone_n = vec3(0.0);
-	bool painted = paint > 0.5;
+	bool painted = paint > 0.5 && paint < 1.5;
+	int hazard = paint > 1.5 ? int(round(paint)) - 2 : -1;
 	if (painted) {
 		// Cloth, bone and iron: their own colour with a soft painted mottle.
 		base *= mix(0.9, 1.06, mott);
@@ -208,7 +211,60 @@ void fragment() {
 	ALBEDO = base;
 	ROUGHNESS = rough;
 	SPECULAR = 0.25;
-	if (glow > 0.0) {
+	if (hazard >= 0) {
+		// The hazard's hue lives in its glow; the stone under it (top, sides
+		// and rim) takes the floor's value, not the pale hazard colour's.
+		float lum_c = max(dot(COLOR.rgb, vec3(0.3, 0.59, 0.11)), 0.05);
+		ALBEDO = mix(vec3(dot(ALBEDO, vec3(0.3, 0.59, 0.11))), ALBEDO, 0.25) * (0.3 / lum_c);
+	}
+	if (hazard >= 0 && top) {
+		// Theme hazards, top face only, in tile-local 0..1 coordinates.
+		vec2 q = world_pos.xz - tile_origin.xz; // -0.5..0.5
+		float ph = hash12(tile_origin.xz + 3.1) * 6.2831;
+		vec3 e = vec3(0.0);
+		if (hazard == 0) {
+			// Spore pool: dark sunk pool, glowing spores that swell and fade.
+			float pool = 1.0 - smoothstep(0.30, 0.46, length(q * vec2(1.0, 1.15)));
+			ALBEDO = mix(ALBEDO, ALBEDO * vec3(0.35, 0.55, 0.40), pool);
+			vec2 g = q * 7.0 + ph;
+			vec2 cell = floor(g);
+			vec2 f = fract(g) - 0.5;
+			vec2 jit = vec2(hash12(cell), hash12(cell + 7.7)) - 0.5;
+			float d = length(f - jit * 0.5);
+			float beat = 0.5 + 0.5 * sin(TIME * (1.2 + hash12(cell + 2.0)) + hash12(cell) * 6.28);
+			float spot = (1.0 - smoothstep(0.05, 0.16 + 0.06 * beat, d)) * pool;
+			e = COLOR.rgb * (spot * (0.6 + 1.4 * beat) + pool * 0.18);
+		} else if (hazard == 1) {
+			// Frost vent: rime crust and a central slot that breathes cold light.
+			float slot = 1.0 - smoothstep(0.03, 0.09, abs(q.x + 0.08 * sin(q.y * 9.0 + ph)));
+			slot *= 1.0 - smoothstep(0.28, 0.38, abs(q.y));
+			float rime = smoothstep(0.45, 0.9, fbm(world_pos.xz * 9.0));
+			ALBEDO *= mix(vec3(1.0), vec3(1.25, 1.4, 1.6), rime * 0.6); // after the fog, so scale it
+			float puff = pow(0.5 + 0.5 * sin(TIME * 1.6 + ph), 3.0);
+			// Kept under ~1: Forward+ glow washes brighter emission to white.
+			e = COLOR.rgb * vec3(0.55, 0.8, 1.0) * slot * (0.15 + 0.5 * puff);
+		} else if (hazard == 2) {
+			// Ember crust: black crust over glowing cracks that breathe.
+			float n = fbm(world_pos.xz * 5.0 + ph);
+			float crack = 1.0 - smoothstep(0.02, 0.1, abs(n - 0.5));
+			// Near-black crust; the cracks have no albedo of their own, so
+			// only their (saturated, under ~1) glow shows there.
+			ALBEDO *= 0.35 * (1.0 - crack);
+			float breathe = 0.7 + 0.3 * sin(TIME * 1.3 + ph + n * 4.0);
+			e = vec3(1.0, 0.32, 0.06) * (crack * breathe * 0.85 + 0.06);
+		} else {
+			// Shock rune: a ring, a cross and a flicker.
+			float r = length(q);
+			float ring = 1.0 - smoothstep(0.012, 0.03, abs(r - 0.32));
+			vec2 aq = abs(mat2(vec2(0.7071, 0.7071), vec2(-0.7071, 0.7071)) * q);
+			float cross = (1.0 - smoothstep(0.01, 0.025, min(aq.x, aq.y))) * step(r, 0.3);
+			float inner = 1.0 - smoothstep(0.012, 0.03, abs(r - 0.18));
+			float flick = 0.55 + 0.45 * step(0.35, fract(sin(floor(TIME * 9.0) + ph) * 43758.5));
+			float pulse = 0.6 + 0.4 * sin(TIME * 2.2 + ph);
+			e = COLOR.rgb * max(max(ring, cross), inner) * flick * pulse * 1.8;
+		}
+		EMISSION = e * glow * smoothstep(0.40, 0.95, seen);
+	} else if (glow > 0.0 && hazard < 0) { // a hazard tile's sides never glow
 		// Coals glow only while in sight, flickering a little per brazier.
 		float flick = 0.85 + 0.15 * sin(TIME * 7.0 + hash12(tile_origin.xz) * 40.0) * sin(TIME * 3.1 + tile_origin.x);
 		EMISSION = COLOR.rgb * glow * flick * smoothstep(0.40, 0.95, seen) * mix(0.8, 1.2, mott);

@@ -946,7 +946,11 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 		if _as_bool(it.get("used", false)):
 			c = c.darkened(0.45) # looted chest / spent brazier / attuned waystone
 		mm.set_instance_color(i, c)
-		mm.set_instance_custom_data(i, Color(enclosed, bed, 0.0, 0.0))
+		var fx := Color(enclosed, bed, 0.0, 0.0)
+		if not tall and DungeonLook.applies(zone_id) and HAZARD_FX.has(kind):
+			fx.b = HAZARD_FX[kind] as float # tile.gdshader draws the hazard's animated glow
+			fx.a = 1.0
+		mm.set_instance_custom_data(i, fx)
 	for j: int in extras.size():
 		var e: Array = extras[j] as Array
 		var k := items.size() + j
@@ -971,6 +975,12 @@ func make_multimesh(items: Array, tall: bool, is_town: bool, zone_id: String = "
 	fog_mats.append(mat)
 	mmi.material_override = mat
 	return mmi
+
+
+## Floor hazards on lit dungeon floors: tile.gdshader effect id (custom data b).
+## Spore pools glow and bubble, frost vents breathe cold light, ember crusts
+## glow through cracks, shock runes flicker violet. The colour is tile_color.
+const HAZARD_FX := {"spore_pool": 2.0, "frost_vent": 3.0, "ember_crust": 4.0, "shock_rune": 5.0}
 
 
 ## (height, bottom) for flat tile kinds.
