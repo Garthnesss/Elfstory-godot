@@ -211,13 +211,17 @@ void fragment() {
 	ALBEDO = base;
 	ROUGHNESS = rough;
 	SPECULAR = 0.25;
+	if (hazard >= 0) {
+		// The hazard's hue lives in its glow; the stone under it (top, sides
+		// and rim) takes the floor's value, not the pale hazard colour's.
+		float lum_c = max(dot(COLOR.rgb, vec3(0.3, 0.59, 0.11)), 0.05);
+		ALBEDO = mix(vec3(dot(ALBEDO, vec3(0.3, 0.59, 0.11))), ALBEDO, 0.25) * (0.3 / lum_c);
+	}
 	if (hazard >= 0 && top) {
 		// Theme hazards, top face only, in tile-local 0..1 coordinates.
 		vec2 q = world_pos.xz - tile_origin.xz; // -0.5..0.5
 		float ph = hash12(tile_origin.xz + 3.1) * 6.2831;
 		vec3 e = vec3(0.0);
-		// The hazard's hue lives in its glow; the stone under it stays the floor's.
-		ALBEDO = mix(vec3(dot(ALBEDO, vec3(0.3, 0.59, 0.11))), ALBEDO, 0.25) * 0.8;
 		if (hazard == 0) {
 			// Spore pool: dark sunk pool, glowing spores that swell and fade.
 			float pool = 1.0 - smoothstep(0.30, 0.46, length(q * vec2(1.0, 1.15)));
