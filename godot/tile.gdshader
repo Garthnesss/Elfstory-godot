@@ -246,10 +246,12 @@ void fragment() {
 		} else if (hazard == 2) {
 			// Ember crust: black crust over glowing cracks that breathe.
 			float n = fbm(world_pos.xz * 5.0 + ph);
-			float crack = 1.0 - smoothstep(0.0, 0.06, abs(n - 0.5));
-			ALBEDO *= mix(0.45, 1.0, crack);
-			float breathe = 0.65 + 0.35 * sin(TIME * 1.3 + ph + n * 4.0);
-			e = COLOR.rgb * vec3(1.0, 0.75, 0.6) * crack * breathe * 0.6;
+			float crack = 1.0 - smoothstep(0.02, 0.1, abs(n - 0.5));
+			// Near-black crust; the cracks have no albedo of their own, so
+			// only their (saturated, under ~1) glow shows there.
+			ALBEDO *= 0.35 * (1.0 - crack);
+			float breathe = 0.7 + 0.3 * sin(TIME * 1.3 + ph + n * 4.0);
+			e = vec3(1.0, 0.32, 0.06) * (crack * breathe * 0.85 + 0.06);
 		} else {
 			// Shock rune: a ring, a cross and a flicker.
 			float r = length(q);
@@ -262,7 +264,7 @@ void fragment() {
 			e = COLOR.rgb * max(max(ring, cross), inner) * flick * pulse * 1.8;
 		}
 		EMISSION = e * glow * smoothstep(0.40, 0.95, seen);
-	} else if (glow > 0.0) {
+	} else if (glow > 0.0 && hazard < 0) { // a hazard tile's sides never glow
 		// Coals glow only while in sight, flickering a little per brazier.
 		float flick = 0.85 + 0.15 * sin(TIME * 7.0 + hash12(tile_origin.xz) * 40.0) * sin(TIME * 3.1 + tile_origin.x);
 		EMISSION = COLOR.rgb * glow * flick * smoothstep(0.40, 0.95, seen) * mix(0.8, 1.2, mott);
