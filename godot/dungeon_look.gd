@@ -178,12 +178,34 @@ static func cap_tint(zone_id: String) -> Color:
 
 
 ## Stone textures for the terrain material: wall set on the tall MultiMesh,
-## floor set on the flat one. Asset Gate: docs/asset-gate/dungeon1-stone-2026-12-03/.
-## Every theme reuses the dungeon_1 set for now: the shader takes value from
-## the texture and hue from the theme palette. Per-theme sets come later
-## through the Asset Gate (docs/dungeon-visuals/PLAN-other-floors-2026-12-05.md).
+## floor set on the flat one. Each theme names a stone set in STONE_SETS;
+## a theme with no entry, or whose files are missing, uses the dungeon_1 set
+## (docs/asset-gate/dungeon1-stone-2026-12-03/). The shader takes value from
+## the texture and hue from the theme palette, so a set only has to carry the
+## stone's shape and light/dark; "gain" rescales it to the palette.
+## Plan: docs/dungeon-visuals/PLAN-other-floors-2026-12-05.md (own stone per theme).
+const STONE_SETS := {
+	"reliquary": {"dir": "dungeon_1", "prefix": "d1", "gain": 2.0},
+	# Own stone, approved by Garth Dec 8: docs/asset-gate/basalt-ice-stone-2026-12-08/.
+	# "wall_gain"/"floor_gain" override "gain" for one surface: the basalt walls read too dark and flat at 2.0, the ice floor a little washed out.
+	"ember": {"dir": "basalt", "prefix": "basalt", "gain": 2.0, "wall_gain": 2.9},
+	"caldera": {"dir": "basalt", "prefix": "basalt", "gain": 2.0, "wall_gain": 2.9},
+	"frostpeak": {"dir": "ice", "prefix": "ice", "gain": 2.0, "floor_gain": 1.85},
+	"ossuary": {"dir": "ice", "prefix": "ice", "gain": 2.0, "floor_gain": 1.85},
+}
+
+
+static func stone_set(zone_id: String) -> Dictionary:
+	var key := theme_for(zone_id)
+	var set_info: Dictionary = STONE_SETS.get(key, STONE_SETS["reliquary"])
+	if stone_maps(true, set_info).is_empty() or stone_maps(false, set_info).is_empty():
+		set_info = STONE_SETS["reliquary"]
+	return set_info
+
+
 static func apply_stone(mat: ShaderMaterial, tall: bool, zone_id: String = "dungeon_1") -> void:
-	var maps := stone_maps(tall)
+	var set_info := stone_set(zone_id)
+	var maps := stone_maps(tall, set_info)
 	if maps.is_empty():
 		return
 	mat.set_shader_parameter("stone_on", 1.0)
@@ -191,7 +213,7 @@ static func apply_stone(mat: ShaderMaterial, tall: bool, zone_id: String = "dung
 	mat.set_shader_parameter("stone_normal", maps[1])
 	mat.set_shader_parameter("stone_rough", maps[2])
 	mat.set_shader_parameter("stone_scale", 0.3 if tall else 0.2)
-	mat.set_shader_parameter("stone_gain", 2.0)
+	mat.set_shader_parameter("stone_gain", set_info.get("wall_gain" if tall else "floor_gain", set_info["gain"]) as float)
 	mat.set_shader_parameter("stone_normal_depth", 0.55)
 	mat.set_shader_parameter("stone_rough_mul", look(zone_id)["rough"] as float)
 
@@ -199,15 +221,20 @@ static func apply_stone(mat: ShaderMaterial, tall: bool, zone_id: String = "dung
 # Stone maps stay loaded once used. Without this they were freed with the
 # terrain on every zone change and decoded and uploaded again (six 1024px
 # WebPs with mipmaps) on the next dungeon entry: part of the entry hitch.
+# A missing set is cached as [] so it is only looked up once.
 static var _stone := {}
 
 
-## [albedo, normal, roughness] for the wall or floor set, [] if missing.
-static func stone_maps(tall: bool) -> Array:
-	var set_name := "d1_wall" if tall else "d1_floor"
+## [albedo, normal, roughness] for a set's wall or floor maps, [] if missing.
+## Defaults to the dungeon_1 set.
+static func stone_maps(tall: bool, set_info: Dictionary = {}) -> Array:
+	if set_info.is_empty():
+		set_info = STONE_SETS["reliquary"]
+	var set_name := "%s_%s" % [set_info["prefix"], "wall" if tall else "floor"]
 	if not _stone.has(set_name):
-		var dir := "res://assets/textures/dungeon_1/"
-		var alb := load(dir + set_name + "_albedo.webp") as Texture2D
+		var dir := "res://assets/textures/%s/" % set_info["dir"]
+		var path := dir + set_name + "_albedo.webp"
+		var alb: Texture2D = load(path) as Texture2D if ResourceLoader.exists(path) else null
 		_stone[set_name] = [] if alb == null else [alb,
 			load(dir + set_name + "_normal.webp") as Texture2D,
 			load(dir + set_name + "_roughness.webp") as Texture2D]
