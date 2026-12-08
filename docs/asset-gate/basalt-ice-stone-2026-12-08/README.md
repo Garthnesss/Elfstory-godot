@@ -31,12 +31,18 @@ candidates in `build/stone-candidates/` there (git-ignored).
 ## Use
 `DungeonLook.STONE_SETS` maps theme to set; `stone_set()` falls back to dungeon_1 if a set's files are missing.
 Same shader settings as dungeon_1 (wall repeat 0.3, floor 0.2, gain 2.0, normal depth 0.55, theme roughness
-multiplier). The shader keeps 35% of the texture's hue, so the palette still sets the colour; the new sets change
+multiplier), except basalt walls at gain 2.9 and ice floors at 1.85 (`wall_gain`/`floor_gain`): at 2.0 the
+basalt walls averaged 20 against main's 32 in chase shots, and the Frostpeak floor was slightly washed out. The shader keeps 35% of the texture's hue, so the palette still sets the colour; the new sets change
 block shape and light/dark. No new draw calls; two extra 1024px sets load on first entry to those floors.
 
 ## Known flaws (builder)
 - Normals are derived from the albedo (weak), same as dungeon_1.
-- Not yet checked: Mac verify/smoke and before/after captures with the branch itself (the pick sheet swapped the
-  files into a clone of main). Adversarial review not run.
+- Basalt walls are still a little darker than main (25 against 32 average brightness in chase shots); brickwork reads.
+- Adversarial review not run.
+
+## Checks (Mac, Dec 8)
+`godot_verify.sh` ALL GREEN (after each gain change), `build_app.sh --smoke` err=0, textures in the exported pack.
+Spawn perf unchanged against main: dungeon_3 52 draws / 183,554 tris, frost_1 52 / 177,752, frame time within noise.
+dungeon_1 unchanged (mean pixel diff 0.1/255). Before/after sheet: Garth's Mac `build/stone-candidates/BEFORE_AFTER.png`.
 
 State: UNPLAYED.
