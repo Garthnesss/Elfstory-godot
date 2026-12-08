@@ -11,6 +11,7 @@ An AI may write PLANNED or UNPLAYED. Only Garth writes PLAYED or VERIFIED.
 | All 10 quests completable, hazards, ending, New Game+ | UNPLAYED | `session.rs` tests, 138 Rust tests in all |
 | Optional town rebuilding on the Pitch C layout (stand at a staked lot, F; T shows progress) | UNPLAYED | `town_layout.rs` and `session.rs` tests, `ui_check.gd`, captures of all three lots |
 | Hover look: a cursor on the tile under the mouse, and a card for a foe, person, loot, or named tile | UNPLAYED | `look.gd`, `look_check.gd` |
+| Own basalt stone on Ember Vaults and Ashen Caldera, own ice stone on Frostpeak and the Frost-Bound Ossuary | UNPLAYED | `docs/asset-gate/basalt-ice-stone-2026-12-08/` |
 
 ### Play queue for Garth
 Launch with `gdp play godot`. One sitting, one question.

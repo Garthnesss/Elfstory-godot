@@ -11,6 +11,8 @@ dungeon_1's palette. Rolling a floor out needs its palette and Garth's yes on th
 
 ## Picks (Claude's; Garth decides)
 
+**Dec 8:** dungeon_2, dungeon_3 and frost_1 (plus frost_3) got their own stone through `docs/asset-gate/basalt-ice-stone-2026-12-08/` (Garth's picks), so their rows below are superseded.
+
 | Zone | Theme | Wall | Floor |
 |---|---|---|---|
 | dungeon_2 | Frost-Bound Ossuary | s41201 | s41211 |

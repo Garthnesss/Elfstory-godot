@@ -186,7 +186,7 @@ static func cap_tint(zone_id: String) -> Color:
 ## Plan: docs/dungeon-visuals/PLAN-other-floors-2026-12-05.md (own stone per theme).
 const STONE_SETS := {
 	"reliquary": {"dir": "dungeon_1", "prefix": "d1", "gain": 2.0},
-	# Candidates (Dec 5), Asset Gate pending: textures land only after Garth's yes.
+	# Own stone, approved by Garth Dec 8: docs/asset-gate/basalt-ice-stone-2026-12-08/.
 	"ember": {"dir": "basalt", "prefix": "basalt", "gain": 2.0},
 	"caldera": {"dir": "basalt", "prefix": "basalt", "gain": 2.0},
 	"frostpeak": {"dir": "ice", "prefix": "ice", "gain": 2.0},
