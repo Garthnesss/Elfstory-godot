@@ -187,10 +187,11 @@ static func cap_tint(zone_id: String) -> Color:
 const STONE_SETS := {
 	"reliquary": {"dir": "dungeon_1", "prefix": "d1", "gain": 2.0},
 	# Own stone, approved by Garth Dec 8: docs/asset-gate/basalt-ice-stone-2026-12-08/.
-	"ember": {"dir": "basalt", "prefix": "basalt", "gain": 2.0},
-	"caldera": {"dir": "basalt", "prefix": "basalt", "gain": 2.0},
-	"frostpeak": {"dir": "ice", "prefix": "ice", "gain": 2.0},
-	"ossuary": {"dir": "ice", "prefix": "ice", "gain": 2.0},
+	# "wall_gain"/"floor_gain" override "gain" for one surface: the basalt walls read too dark and flat at 2.0, the ice floor a little washed out.
+	"ember": {"dir": "basalt", "prefix": "basalt", "gain": 2.0, "wall_gain": 2.9},
+	"caldera": {"dir": "basalt", "prefix": "basalt", "gain": 2.0, "wall_gain": 2.9},
+	"frostpeak": {"dir": "ice", "prefix": "ice", "gain": 2.0, "floor_gain": 1.85},
+	"ossuary": {"dir": "ice", "prefix": "ice", "gain": 2.0, "floor_gain": 1.85},
 }
 
 
@@ -212,7 +213,7 @@ static func apply_stone(mat: ShaderMaterial, tall: bool, zone_id: String = "dung
 	mat.set_shader_parameter("stone_normal", maps[1])
 	mat.set_shader_parameter("stone_rough", maps[2])
 	mat.set_shader_parameter("stone_scale", 0.3 if tall else 0.2)
-	mat.set_shader_parameter("stone_gain", set_info["gain"] as float)
+	mat.set_shader_parameter("stone_gain", set_info.get("wall_gain" if tall else "floor_gain", set_info["gain"]) as float)
 	mat.set_shader_parameter("stone_normal_depth", 0.55)
 	mat.set_shader_parameter("stone_rough_mul", look(zone_id)["rough"] as float)
 
